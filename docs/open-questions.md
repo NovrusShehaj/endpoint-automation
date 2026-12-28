@@ -17,10 +17,10 @@ and a separate production review.
 ## Q2 — Official support matrix?
 
 **Decided as recommended.** Scans support Linux, Windows and macOS. Linux
-encryption detection is `UNSUPPORTED` until LUKS/dm-crypt detection ships. CI
-runs the suite on all three operating systems, but Windows and macOS encryption
-logic is covered by **recorded fixtures only** — the README says so rather than
-claiming hardware testing.
+encryption detection uses `lsblk --json` for LUKS/dm-crypt. CI runs the suite on
+all three operating systems, but Windows, macOS and Linux LUKS parsing is
+covered by **recorded fixtures only** — the README says so rather than claiming
+hardware testing.
 
 ## Q3 — Python versions?
 
@@ -56,7 +56,6 @@ status (exit code 3). No failed child is hidden.
 
 | Item | Why deferred |
 |---|---|
-| Linux LUKS/dm-crypt detection | Highest-value next item; needs `lsblk --json` parsing plus fixtures. Today Linux honestly says `UNSUPPORTED` rather than guessing. |
 | CSV export, `CRITICAL` severity | `--json` already covers automation; more severity levels need a consumer first. |
 | REST API / Web UI / ITSM integration | Would multiply the surface before the scan contract has proven itself, and adds authentication and secret storage. |
 | Health/metrics endpoints | This is a one-shot CLI, not a daemon. |

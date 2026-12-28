@@ -65,6 +65,10 @@ versions shipped live remediations that could delete the contents of `/tmp` and
 
 * `scan os` as a first-class target; `scan all` is best-effort and reports every
   scanner's result even when one fails.
+* Linux full-disk-encryption detection via `lsblk --json`: the root filesystem
+  counts as encrypted when its device ancestry includes a `crypt` mapping or
+  `crypto_LUKS` device (plain LUKS, LVM on LUKS and dm-crypt). Unrecognised
+  output and missing/timed-out/failing `lsblk` are `ERROR`, never a guess.
 * `--json` automation contract, `--version`, `--verbose`, `--quiet`,
   `--config`, `--log-file`, `--no-log`; global flags work before or after the
   subcommand.
@@ -89,9 +93,8 @@ versions shipped live remediations that could delete the contents of `/tmp` and
 
 ### Known limitations
 
-* Linux full-disk-encryption detection is not implemented; `scan encryption`
-  returns `UNSUPPORTED` on Linux rather than guessing.
-* Windows and macOS behaviour is verified against recorded fixtures, not on
-  hardware.
-* Encryption parsing assumes English tool output.
+* Windows and macOS behaviour, and Linux LUKS parsing, are verified against
+  recorded fixtures, not on hardware.
+* Encryption parsing assumes English tool output (`manage-bde` / `fdesetup`);
+  Linux uses structured `lsblk --json` output.
 * No `LICENSE` file yet — see [docs/open-questions.md](docs/open-questions.md).

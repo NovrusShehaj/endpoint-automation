@@ -1,0 +1,3 @@
+NAME    TYPE FSTYPE MOUNTPOINT
+sda     disk
+└─sda1  part ext4   /

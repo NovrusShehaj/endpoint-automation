@@ -1,0 +1,46 @@
+{
+  "blockdevices": [
+    {
+      "name": "nvme0n1",
+      "type": "disk",
+      "fstype": null,
+      "mountpoint": null,
+      "children": [
+        {
+          "name": "nvme0n1p1",
+          "type": "part",
+          "fstype": "vfat",
+          "mountpoint": "/boot/efi"
+        },
+        {
+          "name": "nvme0n1p2",
+          "type": "part",
+          "fstype": "vfat",
+          "mountpoint": "/boot"
+        },
+        {
+          "name": "nvme0n1p3",
+          "type": "part",
+          "fstype": "crypto_LUKS",
+          "mountpoint": null,
+          "children": [
+            {
+              "name": "luks-4e2c1a",
+              "type": "crypt",
+              "fstype": "LVM2_member",
+              "mountpoint": null,
+              "children": [
+                {
+                  "name": "vg-root",
+                  "type": "lvm",
+                  "fstype": "ext4",
+                  "mountpoint": "/"
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

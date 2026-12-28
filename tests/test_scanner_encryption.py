@@ -11,6 +11,7 @@ from endpointctl.scanner import encryption as encryption_module
 from endpointctl.scanner.encryption import (
     check_encryption,
     parse_fdesetup_status,
+    parse_lsblk_json,
     parse_manage_bde_status,
 )
 
@@ -63,12 +64,97 @@ def test_filevault_progress_is_captured(fixture_text) -> None:
     assert state.fields["percent_completed"] == "42"
 
 
-def test_linux_is_unsupported_not_a_guess(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setattr(encryption_module.platform, "system", lambda: "Linux")
+def test_unknown_platform_is_unsupported_not_a_guess(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(encryption_module.platform, "system", lambda: "FreeBSD")
     result = check_encryption(default_config())
     assert result.status is Status.UNSUPPORTED
     assert result.data["detector"] is None
     assert "encrypted" not in result.data
+
+
+@pytest.mark.parametrize(
+    ("name", "expected"),
+    [
+        ("lsblk_luks_lvm.json", True),
+        ("lsblk_luks_plain.json", True),
+        ("lsblk_dmcrypt_plain.json", True),
+        ("lsblk_unencrypted.json", False),
+    ],
+)
+def test_luks_parsing(fixture_text, name: str, expected: bool | None) -> None:
+    assert parse_lsblk_json(fixture_text(name)).encrypted is expected
+
+
+def test_luks_lvm_reports_the_root_device(fixture_text) -> None:
+    state = parse_lsblk_json(fixture_text("lsblk_luks_lvm.json"))
+    assert state.fields["devices"] == ["vg-root"]
+    assert state.fields["device"] == "vg-root"
+    assert state.fields["fstype"] == "ext4"
+
+
+def test_lsblk_without_root_is_unknown(fixture_text) -> None:
+    state = parse_lsblk_json(fixture_text("lsblk_no_root.json"))
+    assert state.encrypted is None
+    assert "/" in state.detail
+
+
+def test_lsblk_unrecognised_output_is_unknown(fixture_text) -> None:
+    state = parse_lsblk_json(fixture_text("lsblk_unrecognised.txt"))
+    assert state.encrypted is None
+    assert "JSON" in state.detail
+
+
+def test_linux_scan_uses_lsblk_json(monkeypatch: pytest.MonkeyPatch, fixture_text) -> None:
+    calls: list[list[str]] = []
+
+    def fake_run(argv, timeout):  # test double
+        calls.append(list(argv))
+        return FakeToolResult(stdout=fixture_text("lsblk_luks_plain.json"))
+
+    monkeypatch.setattr(encryption_module.platform, "system", lambda: "Linux")
+    monkeypatch.setattr(encryption_module, "run_os_tool", fake_run)
+
+    result = check_encryption(default_config())
+    assert calls == [["lsblk", "--json", "--output", "NAME,TYPE,FSTYPE,MOUNTPOINT"]]
+    assert result.status is Status.OK
+    assert result.data["detector"] == "lsblk"
+    assert result.data["encrypted"] is True
+
+
+def test_linux_unencrypted_is_a_warning(monkeypatch: pytest.MonkeyPatch, fixture_text) -> None:
+    monkeypatch.setattr(encryption_module.platform, "system", lambda: "Linux")
+    monkeypatch.setattr(
+        encryption_module,
+        "run_os_tool",
+        lambda argv, timeout: FakeToolResult(stdout=fixture_text("lsblk_unencrypted.json")),
+    )
+    result = check_encryption(default_config())
+    assert result.status is Status.WARNING
+    assert result.data["encrypted"] is False
+    assert "NOT active" in result.message
+
+
+@pytest.mark.parametrize(
+    ("tool_result", "needle"),
+    [
+        (FakeToolResult(failure="not_found", returncode=None), "not available"),
+        (FakeToolResult(failure="timeout", returncode=None), "timed out"),
+        (
+            FakeToolResult(returncode=1, stderr="lsblk: failed to access sysfs directory"),
+            "exited with status 1",
+        ),
+    ],
+)
+def test_linux_tool_failures_are_errors_not_false_negatives(
+    monkeypatch: pytest.MonkeyPatch, tool_result: FakeToolResult, needle: str
+) -> None:
+    monkeypatch.setattr(encryption_module.platform, "system", lambda: "Linux")
+    monkeypatch.setattr(encryption_module, "run_os_tool", lambda argv, timeout: tool_result)
+
+    result = check_encryption(default_config())
+    assert result.status is Status.ERROR
+    assert result.data["encrypted"] is None
+    assert needle in (result.error or "")
 
 
 def test_windows_scan_uses_status_only(monkeypatch: pytest.MonkeyPatch, fixture_text) -> None:
