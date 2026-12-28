@@ -40,6 +40,11 @@ versions shipped live remediations that could delete the contents of `/tmp` and
   sentence, including the deferred-enablement and in-progress variants.
 * Non-zero exit codes, missing binaries and timeouts from OS tools are reported
   as `ERROR` instead of being read as "not encrypted".
+* Unknown keys inside a configuration section are rejected at startup instead
+  of being silently ignored, so a typo'd setting cannot fall back to a default.
+* `security.protection_processes` entries now have a trailing `.exe` stripped
+  the same way running process names are, so `MsMpEng.exe` in configuration
+  matches; entries that normalise to an empty string are rejected.
 * Disk usage no longer hardcodes `/`; the default is OS-correct and the paths
   and threshold are configuration.
 * `scan security` no longer aborts when a process is inaccessible, and matches
