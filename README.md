@@ -138,8 +138,8 @@ endpointctl --json scan all
 
 Every result has the same five keys. `status` is one of `OK`, `INFO`,
 `UNSUPPORTED`, `WARNING`, `ERROR`. The top-level `status` is the worst result in
-the report. Raw OS-tool output appears in `data.raw_output` only with
-`--verbose`.
+the report. Raw OS-tool output (`raw_output` fields anywhere in `data`) is
+omitted from both JSON and human-readable output unless `--verbose` is given.
 
 Scheduling belongs to the platform, not to this tool — call
 `endpointctl scan all --json` from systemd timers, Task Scheduler, Intune or

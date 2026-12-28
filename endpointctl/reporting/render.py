@@ -10,6 +10,7 @@ import json
 from typing import Any
 
 from rich.console import Console
+from rich.markup import escape
 from rich.table import Table
 
 from endpointctl import __version__
@@ -26,26 +27,35 @@ _STATUS_STYLES: dict[Status, str] = {
 }
 
 
-def report_payload(report: ScanReport) -> dict[str, Any]:
-    """The JSON document for one invocation."""
+def report_payload(report: ScanReport, *, verbose: bool = False) -> dict[str, Any]:
+    """The JSON document for one invocation.
+
+    ``raw_output`` fields are removed at every depth unless ``verbose`` is set,
+    so OS-tool output never leaks into the automation payload by default.
+    """
     payload = report.to_dict()
+    if not verbose:
+        payload["results"] = [
+            {**result, "data": _without_raw_output(result["data"])} for result in payload["results"]
+        ]
     return {"tool": "endpointctl", "version": __version__, **payload}
 
 
-def render_json(report: ScanReport) -> str:
-    return json.dumps(report_payload(report), indent=2, default=str)
+def render_json(report: ScanReport, *, verbose: bool = False) -> str:
+    return json.dumps(report_payload(report, verbose=verbose), indent=2, default=str)
 
 
 def render_text(report: ScanReport, console: Console, *, verbose: bool = False) -> None:
     for result in report.results:
-        console.rule(f"[bold blue]{result.name}")
+        console.rule(f"[bold blue]{escape(result.name)}")
         console.print(_status_line(result))
         if result.message:
-            console.print(result.message)
+            console.print(escape(result.message))
         if result.error:
-            console.print(f"[red]error:[/red] {result.error}")
-        if result.data:
-            console.print(_data_table(result, verbose=verbose))
+            console.print(f"[red]error:[/red] {escape(result.error)}")
+        data = result.data if verbose else _without_raw_output(result.data)
+        if data:
+            console.print(_data_table(data))
     console.rule("[bold blue]Summary")
     style = _STATUS_STYLES[report.status]
     console.print(f"Overall status: [{style}]{report.status.value}[/{style}]")
@@ -56,14 +66,12 @@ def _status_line(result: ScanResult) -> str:
     return f"Status: [{style}]{result.status.value}[/{style}]"
 
 
-def _data_table(result: ScanResult, *, verbose: bool) -> Table:
+def _data_table(data: dict[str, Any]) -> Table:
     table = Table(show_header=True, header_style="bold")
     table.add_column("field")
     table.add_column("value", overflow="fold")
-    for key, value in result.data.items():
-        if key == "raw_output" and not verbose:
-            continue
-        table.add_row(str(key), _format_value(value))
+    for key, value in data.items():
+        table.add_row(escape(str(key)), escape(_format_value(value)))
     return table
 
 
@@ -73,3 +81,15 @@ def _format_value(value: Any) -> str:
     if value is None:
         return "unknown"
     return str(value)
+
+
+def _without_raw_output(value: Any) -> Any:
+    if isinstance(value, dict):
+        return {
+            key: _without_raw_output(item) for key, item in value.items() if key != "raw_output"
+        }
+    if isinstance(value, list):
+        return [_without_raw_output(item) for item in value]
+    if isinstance(value, tuple):
+        return tuple(_without_raw_output(item) for item in value)
+    return value
