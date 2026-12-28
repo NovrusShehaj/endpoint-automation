@@ -21,7 +21,7 @@ from typing import Any
 
 from endpointctl.config import Config, default_config
 from endpointctl.models import ScanResult, Status
-from endpointctl.process import run_os_tool
+from endpointctl.process import ToolResult, run_os_tool
 
 __all__ = [
     "EncryptionState",
@@ -33,6 +33,8 @@ __all__ = [
 
 _MANAGE_BDE_FIELD = re.compile(r"^\s*([A-Za-z][A-Za-z /-]+?):\s*(.+?)\s*$")
 _FILEVAULT_STATE = re.compile(r"^\s*FileVault is (On|Off)\b(.*)$", re.IGNORECASE | re.MULTILINE)
+_LSBLK_COLUMNS = "NAME,TYPE,FSTYPE,MOUNTPOINTS"
+_LSBLK_LEGACY_COLUMNS = "NAME,TYPE,FSTYPE,MOUNTPOINT"
 
 
 @dataclass(frozen=True)
@@ -97,6 +99,10 @@ def parse_lsblk_json(output: str) -> EncryptionState:
     ``crypt`` mapping or carries the ``crypto_LUKS`` filesystem type. This
     covers plain LUKS, LUKS on LVM and LVM on LUKS without guessing from
     unrelated disks.
+
+    Multiple mountpoints per device (for example Btrfs subvolumes mounted at
+    ``/`` and ``/home``) are inspected via the ``mountpoints`` array, with a
+    fallback to the singular ``mountpoint`` field from older util-linux.
     """
     try:
         document = json.loads(output)
@@ -145,11 +151,24 @@ def _root_filesystems(
         if not isinstance(device, dict):
             continue
         current = (*chain, device)
-        if device.get("mountpoint") == "/":
+        if "/" in _mountpoints(device):
             yield device, current
         children = device.get("children")
         if isinstance(children, list):
             yield from _root_filesystems(children, current)
+
+
+def _mountpoints(device: dict[str, Any]) -> set[str]:
+    mountpoints: set[str] = set()
+    raw = device.get("mountpoints")
+    if isinstance(raw, str):
+        mountpoints.add(raw)
+    elif isinstance(raw, list):
+        mountpoints.update(entry for entry in raw if isinstance(entry, str))
+    single = device.get("mountpoint")
+    if isinstance(single, str):
+        mountpoints.add(single)
+    return mountpoints
 
 
 def _chain_is_encrypted(chain: tuple[dict[str, Any], ...]) -> bool:
@@ -239,11 +258,29 @@ def _check_macos(config: Config) -> ScanResult:
     return _build_result("fdesetup", [entry], [status], errors)
 
 
-def _check_linux(config: Config) -> ScanResult:
+def _run_lsblk(config: Config) -> ToolResult:
+    timeout = config.process.timeout_seconds
     result = run_os_tool(
-        ["lsblk", "--json", "--output", "NAME,TYPE,FSTYPE,MOUNTPOINT"],
-        timeout=config.process.timeout_seconds,
+        ["lsblk", "--json", "--output", _LSBLK_COLUMNS],
+        timeout=timeout,
     )
+    if _lsblk_lacks_mountpoints(result):
+        result = run_os_tool(
+            ["lsblk", "--json", "--output", _LSBLK_LEGACY_COLUMNS],
+            timeout=timeout,
+        )
+    return result
+
+
+def _lsblk_lacks_mountpoints(result: ToolResult) -> bool:
+    if result.failure is not None or result.returncode == 0:
+        return False
+    stderr = result.stderr.lower()
+    return "unknown column" in stderr or "invalid column" in stderr
+
+
+def _check_linux(config: Config) -> ScanResult:
+    result = _run_lsblk(config)
     entry: dict[str, Any] = {"volume": "/", "tool": "lsblk"}
 
     failure = _tool_failure(result, "lsblk")

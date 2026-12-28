@@ -1,0 +1,26 @@
+{
+  "blockdevices": [
+    {
+      "name": "nvme0n1",
+      "type": "disk",
+      "fstype": null,
+      "mountpoints": [null],
+      "children": [
+        {
+          "name": "nvme0n1p2",
+          "type": "part",
+          "fstype": "crypto_LUKS",
+          "mountpoints": [null],
+          "children": [
+            {
+              "name": "cryptroot",
+              "type": "crypt",
+              "fstype": "btrfs",
+              "mountpoints": ["/home", "/"]
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

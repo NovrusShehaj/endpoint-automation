@@ -78,6 +78,7 @@ def test_unknown_platform_is_unsupported_not_a_guess(monkeypatch: pytest.MonkeyP
         ("lsblk_luks_lvm.json", True),
         ("lsblk_luks_plain.json", True),
         ("lsblk_dmcrypt_plain.json", True),
+        ("lsblk_btrfs_multimount.json", True),
         ("lsblk_unencrypted.json", False),
     ],
 )
@@ -90,6 +91,14 @@ def test_luks_lvm_reports_the_root_device(fixture_text) -> None:
     assert state.fields["devices"] == ["vg-root"]
     assert state.fields["device"] == "vg-root"
     assert state.fields["fstype"] == "ext4"
+
+
+def test_multiple_mountpoints_still_find_root(fixture_text) -> None:
+    """Btrfs subvolumes can put a non-root mount first in the old MOUNTPOINT column."""
+    state = parse_lsblk_json(fixture_text("lsblk_btrfs_multimount.json"))
+    assert state.encrypted is True
+    assert state.fields["devices"] == ["cryptroot"]
+    assert state.fields["fstype"] == "btrfs"
 
 
 def test_lsblk_without_root_is_unknown(fixture_text) -> None:
@@ -115,10 +124,48 @@ def test_linux_scan_uses_lsblk_json(monkeypatch: pytest.MonkeyPatch, fixture_tex
     monkeypatch.setattr(encryption_module, "run_os_tool", fake_run)
 
     result = check_encryption(default_config())
-    assert calls == [["lsblk", "--json", "--output", "NAME,TYPE,FSTYPE,MOUNTPOINT"]]
+    assert calls == [["lsblk", "--json", "--output", "NAME,TYPE,FSTYPE,MOUNTPOINTS"]]
     assert result.status is Status.OK
     assert result.data["detector"] == "lsblk"
     assert result.data["encrypted"] is True
+
+
+def test_linux_falls_back_to_legacy_mountpoint_column(
+    monkeypatch: pytest.MonkeyPatch, fixture_text
+) -> None:
+    calls: list[list[str]] = []
+
+    def fake_run(argv, timeout):  # test double
+        calls.append(list(argv))
+        if argv[-1] == "NAME,TYPE,FSTYPE,MOUNTPOINTS":
+            return FakeToolResult(returncode=1, stderr="lsblk: unknown column: MOUNTPOINTS")
+        return FakeToolResult(stdout=fixture_text("lsblk_luks_plain.json"))
+
+    monkeypatch.setattr(encryption_module.platform, "system", lambda: "Linux")
+    monkeypatch.setattr(encryption_module, "run_os_tool", fake_run)
+
+    result = check_encryption(default_config())
+    assert calls == [
+        ["lsblk", "--json", "--output", "NAME,TYPE,FSTYPE,MOUNTPOINTS"],
+        ["lsblk", "--json", "--output", "NAME,TYPE,FSTYPE,MOUNTPOINT"],
+    ]
+    assert result.status is Status.OK
+    assert result.data["encrypted"] is True
+
+
+def test_linux_non_column_failure_is_not_retried(monkeypatch: pytest.MonkeyPatch) -> None:
+    calls: list[list[str]] = []
+
+    def fake_run(argv, timeout):  # test double
+        calls.append(list(argv))
+        return FakeToolResult(returncode=1, stderr="lsblk: failed to access sysfs directory")
+
+    monkeypatch.setattr(encryption_module.platform, "system", lambda: "Linux")
+    monkeypatch.setattr(encryption_module, "run_os_tool", fake_run)
+
+    result = check_encryption(default_config())
+    assert len(calls) == 1
+    assert result.status is Status.ERROR
 
 
 def test_linux_unencrypted_is_a_warning(monkeypatch: pytest.MonkeyPatch, fixture_text) -> None:

@@ -67,8 +67,10 @@ versions shipped live remediations that could delete the contents of `/tmp` and
   scanner's result even when one fails.
 * Linux full-disk-encryption detection via `lsblk --json`: the root filesystem
   counts as encrypted when its device ancestry includes a `crypt` mapping or
-  `crypto_LUKS` device (plain LUKS, LVM on LUKS and dm-crypt). Unrecognised
-  output and missing/timed-out/failing `lsblk` are `ERROR`, never a guess.
+  `crypto_LUKS` device (plain LUKS, LVM on LUKS and dm-crypt). Multi-mount
+  devices (e.g. Btrfs subvolumes) are handled via `MOUNTPOINTS`, with a
+  fallback to `MOUNTPOINT` on util-linux < 2.37. Unrecognised output and
+  missing/timed-out/failing `lsblk` are `ERROR`, never a guess.
 * `--json` automation contract, `--version`, `--verbose`, `--quiet`,
   `--config`, `--log-file`, `--no-log`; global flags work before or after the
   subcommand.
