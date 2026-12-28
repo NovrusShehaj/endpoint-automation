@@ -93,3 +93,59 @@ def test_audit_log_never_contains_encryption_tool_output(tmp_path: Path) -> None
     contents = log_file.read_text(encoding="utf-8")
     assert "manage-bde" not in contents
     assert "fdesetup" not in contents
+
+
+def test_usage_error_writes_an_audit_record(tmp_path: Path) -> None:
+    log_file = tmp_path / "usage-error.log"
+    assert main(["--log-file", str(log_file), "scan", "teapot"]) == 1
+    lines = log_file.read_text(encoding="utf-8").strip().splitlines()
+    assert len(lines) == 1
+    record = json.loads(lines[0])
+    assert record["argv"] == ["--log-file", str(log_file), "scan", "teapot"]
+    assert record["command"] == "scan"
+    assert record["target"] == "teapot"
+    assert record["status"] == "ERROR"
+    assert record["exit_code"] == 1
+
+
+def test_bare_invocation_writes_an_audit_record(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    log_file = tmp_path / "bare.log"
+    monkeypatch.setenv("ENDPOINTCTL_LOG_FILE", str(log_file))
+    assert main([]) == 1
+    record = json.loads(log_file.read_text(encoding="utf-8").strip())
+    assert record["argv"] == []
+    assert record["command"] is None
+    assert record["target"] is None
+    assert record["status"] == "ERROR"
+    assert record["exit_code"] == 1
+
+
+def test_configuration_error_writes_an_audit_record(tmp_path: Path) -> None:
+    log_file = tmp_path / "config-error.log"
+    bad = tmp_path / "bad.toml"
+    bad.write_text("[disk]\nwarning_threshold = 250\n", encoding="utf-8")
+    code = main(["--log-file", str(log_file), "--config", str(bad), "scan", "disk"])
+    assert code == 1
+    lines = log_file.read_text(encoding="utf-8").strip().splitlines()
+    assert len(lines) == 1
+    record = json.loads(lines[0])
+    assert record["command"] == "scan"
+    assert record["target"] == "disk"
+    assert record["status"] == "ERROR"
+    assert record["exit_code"] == 1
+
+
+def test_usage_error_respects_no_log(tmp_path: Path) -> None:
+    log_file = tmp_path / "suppressed.log"
+    assert main(["--no-log", "--log-file", str(log_file), "scan", "teapot"]) == 1
+    assert not log_file.exists()
+
+
+def test_usage_error_uses_the_env_log_file(tmp_path: Path) -> None:
+    log_file = tmp_path / "audit" / "endpoint.log"
+    assert main(["--json", "scan", "teapot"]) == 1
+    record = json.loads(log_file.read_text(encoding="utf-8").strip())
+    assert record["exit_code"] == 1
+    assert record["hostname"]

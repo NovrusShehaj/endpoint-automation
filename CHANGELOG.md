@@ -56,6 +56,8 @@ versions shipped live remediations that could delete the contents of `/tmp` and
   claimed scans had run were removed.
 * A bare invocation now prints help and exits non-zero instead of doing nothing
   and exiting 0.
+* Usage and configuration failures now write the same structured audit record as
+  scans, honouring `--log-file`, `ENDPOINTCTL_LOG_FILE` and `--no-log`.
 * Cancellation, EOF on a non-interactive stdin and Ctrl-C no longer produce
   tracebacks.
 * Human-readable output escapes tool output, messages and errors so Rich never

@@ -196,7 +196,8 @@ silently clamped.
 * **Privilege checks fail closed.** Elevation is checked with
   `IsUserAnAdmin()` on Windows and `geteuid()` elsewhere; an undeterminable
   result counts as not elevated.
-* **Audit log contains no tool output.** One JSON line per invocation with
+* **Audit log contains no tool output.** One JSON line per invocation (including
+  usage and configuration failures; `--help`/`--version` are not logged) with
   timestamp, version, argv, uid/euid, command, aggregate status and exit code.
   Full-disk-encryption tool output is never written to it.
 
