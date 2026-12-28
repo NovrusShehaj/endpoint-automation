@@ -68,6 +68,7 @@ def test_missing_explicit_config_is_an_error(tmp_path: Path) -> None:
         "[logging]\nmax_bytes = 0\n",
         "[logging]\nbackup_count = -1\n",
         "[security]\nprotection_processes = []\n",
+        "[security]\nprotection_processes = ['.exe']\n",
         "[unknown]\nkey = 1\n",
         "[disk]\npaths = 'not-a-list'\n",
     ],
@@ -75,6 +76,22 @@ def test_missing_explicit_config_is_an_error(tmp_path: Path) -> None:
 def test_invalid_configuration_fails_startup(tmp_path: Path, body: str) -> None:
     path = write_config(tmp_path, body)
     with pytest.raises(ConfigError):
+        load_config(path)
+
+
+@pytest.mark.parametrize(
+    "body",
+    [
+        "[disk]\nwarnign_threshold = 70\n",
+        "[encryption]\nwindows_volume = ['C:']\n",
+        "[security]\nprotection_process = ['clamd']\n",
+        "[process]\ntimeout = 5\n",
+        "[logging]\nfile_path = '/tmp/endpoint.log'\n",
+    ],
+)
+def test_unknown_keys_inside_a_section_fail_startup(tmp_path: Path, body: str) -> None:
+    path = write_config(tmp_path, body)
+    with pytest.raises(ConfigError, match="unknown key"):
         load_config(path)
 
 
@@ -96,8 +113,10 @@ def test_invalid_env_value_fails_startup(monkeypatch: pytest.MonkeyPatch) -> Non
 
 
 def test_process_names_are_normalised(tmp_path: Path) -> None:
-    path = write_config(tmp_path, "[security]\nprotection_processes = ['  MsMpEng  ']\n")
-    assert load_config(path).security.protection_processes == ("msmpeng",)
+    path = write_config(
+        tmp_path, "[security]\nprotection_processes = ['  MsMpEng.EXE  ', 'falcond']\n"
+    )
+    assert load_config(path).security.protection_processes == ("msmpeng", "falcond")
 
 
 @pytest.mark.parametrize(

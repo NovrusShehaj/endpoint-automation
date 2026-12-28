@@ -15,16 +15,11 @@ from typing import Any
 
 import psutil
 
-from endpointctl.config import Config, default_config
+from endpointctl.config import Config, default_config, normalise_process_name
 from endpointctl.models import ScanResult, Status
 from endpointctl.privileges import elevation
 
 __all__ = ["check_security", "normalise_process_name"]
-
-
-def normalise_process_name(name: str) -> str:
-    normalised = name.strip().lower()
-    return normalised[:-4] if normalised.endswith(".exe") else normalised
 
 
 def check_security(config: Config | None = None) -> ScanResult:

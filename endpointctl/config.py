@@ -31,6 +31,7 @@ __all__ = [
     "SecurityConfig",
     "default_config",
     "load_config",
+    "normalise_process_name",
     "remediation_enabled",
 ]
 
@@ -78,6 +79,14 @@ DEFAULT_DISK_WARNING_THRESHOLD = 85
 DEFAULT_PROCESS_TIMEOUT_SECONDS = 30.0
 DEFAULT_LOG_MAX_BYTES = 5 * 1024 * 1024
 DEFAULT_LOG_BACKUP_COUNT = 3
+
+_SECTION_KEYS: dict[str, frozenset[str]] = {
+    "disk": frozenset({"paths", "warning_threshold"}),
+    "encryption": frozenset({"windows_volumes"}),
+    "security": frozenset({"protection_processes"}),
+    "process": frozenset({"timeout_seconds"}),
+    "logging": frozenset({"file", "max_bytes", "backup_count"}),
+}
 
 
 class ConfigError(Exception):
@@ -166,6 +175,12 @@ def default_config() -> Config:
     )
 
 
+def normalise_process_name(name: str) -> str:
+    """Lower-case a process name and strip a trailing ``.exe`` for exact matching."""
+    normalised = name.strip().lower()
+    return normalised[:-4] if normalised.endswith(".exe") else normalised
+
+
 def remediation_enabled(env: dict[str, str] | None = None) -> bool:
     """True only for the exact opt-in values, so typos fail closed."""
     source = os.environ if env is None else env
@@ -233,11 +248,17 @@ def _section(document: dict[str, Any], name: str, source: Path | None) -> dict[s
     value = document.get(name, {})
     if not isinstance(value, dict):
         raise ConfigError(f"[{name}] must be a table in {source or '<config>'}")
+    unknown = sorted(set(value) - _SECTION_KEYS[name])
+    if unknown:
+        raise ConfigError(
+            f"unknown key(s) in [{name}]: {', '.join(unknown)} "
+            f"(supported: {', '.join(sorted(_SECTION_KEYS[name]))})"
+        )
     return value
 
 
 def _apply_document(config: Config, document: dict[str, Any], source: Path | None) -> Config:
-    known = {"disk", "encryption", "security", "process", "logging"}
+    known = set(_SECTION_KEYS)
     unknown = sorted(set(document) - known)
     if unknown:
         raise ConfigError(
@@ -376,9 +397,12 @@ def _validate(config: Config) -> Config:
 
     if not config.security.protection_processes:
         raise ConfigError("security.protection_processes must list at least one name")
+    normalised_names: list[str] = []
     for name in config.security.protection_processes:
-        if not name.strip():
+        canonical = normalise_process_name(name)
+        if not canonical:
             raise ConfigError("security.protection_processes entries must not be blank")
+        normalised_names.append(canonical)
 
     timeout = config.process.timeout_seconds
     if not 0 < timeout <= 3600:
@@ -389,7 +413,7 @@ def _validate(config: Config) -> Config:
     if config.logging.backup_count < 0:
         raise ConfigError("logging.backup_count must not be negative")
 
-    normalised = tuple(name.strip().lower() for name in config.security.protection_processes)
+    normalised = tuple(normalised_names)
     return replace(config, security=SecurityConfig(protection_processes=normalised))
 
 
