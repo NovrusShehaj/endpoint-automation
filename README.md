@@ -20,7 +20,7 @@ missing feature — see [Safety](#safety) and
 | Posture | Scan-only. Remediation is preview-only and off by default. |
 | Python | 3.11 – 3.14 (`requires-python = ">=3.11,<3.15"`) |
 | Tested | Linux on hardware/CI. Windows, macOS and Linux LUKS parsing is covered by recorded output fixtures, **not** by hardware testing. |
-| License | **Not yet chosen.** Absent a `LICENSE` file this is all-rights-reserved; see [docs/open-questions.md](docs/open-questions.md#q5--license). |
+| License | [MIT](LICENSE) |
 
 ### Support matrix
 

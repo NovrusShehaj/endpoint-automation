@@ -84,6 +84,7 @@ versions shipped live remediations that could delete the contents of `/tmp` and
   logged.
 * Packaging: `pyproject.toml` (hatchling), `uv.lock`, `endpointctl` console
   script, `python -m endpointctl`, `__version__`.
+* MIT `LICENSE` and matching `project.license` / classifier metadata.
 * Test suite (pytest) with recorded `manage-bde`/`fdesetup` fixtures, plus
   static guards against `shell=True`, direct `subprocess` use and any delete
   call in the remediation package.
@@ -99,4 +100,3 @@ versions shipped live remediations that could delete the contents of `/tmp` and
   recorded fixtures, not on hardware.
 * Encryption parsing assumes English tool output (`manage-bde` / `fdesetup`);
   Linux uses structured `lsblk --json` output.
-* No `LICENSE` file yet — see [docs/open-questions.md](docs/open-questions.md).

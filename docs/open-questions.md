@@ -33,18 +33,12 @@ and macOS.
 **Decided as recommended:** build a wheel in CI, install per endpoint with
 `pipx` (or the organisation's package manager) from a pinned version or hash.
 `uv.lock` pins the resolved dependency versions. Not published to PyPI — the
-package name and the license are both undecided. Never `git pull` onto
-endpoints.
+package name is undecided. Never `git pull` onto endpoints.
 
 ## Q5 — License?
 
-**Owner decision — still open.** No `LICENSE` file exists, so the project is
-all-rights-reserved by default and cannot be adopted by most organisations.
-
-The audit's guidance was MIT if the intent is a portfolio/demo project, and
-something more restrictive if this becomes internal IP. Choosing one is the
-author's call; nothing in the implementation depends on it. Add a `LICENSE`
-file and the matching `project.license` entry in `pyproject.toml` when decided.
+**Decided: MIT.** The project is MIT-licensed; see [LICENSE](../LICENSE).
+`pyproject.toml` declares the same license and the MIT classifier.
 
 ## Q6 — Should `scan all` fail the run when one scanner errors?
 
@@ -56,6 +50,7 @@ status (exit code 3). No failed child is hidden.
 
 | Item | Why deferred |
 |---|---|
+| Hardware validation on Windows, macOS and Linux LUKS | CI covers the parsers with recorded fixtures; running on real endpoints/VM images requires dedicated hardware and remains deferred. |
 | CSV export, `CRITICAL` severity | `--json` already covers automation; more severity levels need a consumer first. |
 | REST API / Web UI / ITSM integration | Would multiply the surface before the scan contract has proven itself, and adds authentication and secret storage. |
 | Health/metrics endpoints | This is a one-shot CLI, not a daemon. |
