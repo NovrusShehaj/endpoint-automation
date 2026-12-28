@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import re
+import tomllib
 from pathlib import Path
 
 import pytest
@@ -65,3 +66,9 @@ def test_example_configuration_is_valid() -> None:
     assert config.disk.warning_threshold == 85
     assert config.process.timeout_seconds == 30
     assert "msmpeng" in config.security.protection_processes
+
+
+def test_project_declares_mit_license() -> None:
+    project = tomllib.loads((ROOT / "pyproject.toml").read_text(encoding="utf-8"))["project"]
+    assert project["license"] == {"text": "MIT"}
+    assert (ROOT / "LICENSE").is_file()

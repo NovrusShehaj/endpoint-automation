@@ -12,17 +12,20 @@ readme = "README.md"
 # Python is tested in CI.
 requires-python = ">=3.11,<3.15"
 authors = [{ name = "Novrus Shehaj" }]
+license = { text = "MIT" }
 keywords = ["endpoint", "security", "compliance", "cli", "sysadmin"]
 classifiers = [
   "Development Status :: 3 - Alpha",
   "Environment :: Console",
   "Intended Audience :: System Administrators",
+  "License :: OSI Approved :: MIT License",
   "Operating System :: MacOS :: MacOS X",
   "Operating System :: Microsoft :: Windows",
   "Operating System :: POSIX :: Linux",
   "Programming Language :: Python :: 3.11",
   "Programming Language :: Python :: 3.12",
   "Programming Language :: Python :: 3.13",
+  "Programming Language :: Python :: 3.14",
   "Topic :: System :: Systems Administration",
 ]
 # Lower bounds are the oldest releases that support Python 3.11 and the APIs
@@ -63,6 +66,7 @@ include = [
   "main.py",
   "README.md",
   "CHANGELOG.md",
+  "LICENSE",
   "pyproject.toml",
 ]
 
