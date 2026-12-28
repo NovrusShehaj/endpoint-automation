@@ -4,7 +4,7 @@ All notable changes to this project are documented here. This project follows
 [Semantic Versioning](https://semver.org/); it is pre-1.0, so the CLI contract
 may still change between minor versions.
 
-## [0.1.0] — Unreleased
+## [0.1.0] — 2026-12-28
 
 First production-readiness pass. The tool is now **scan-only**: previous
 versions shipped live remediations that could delete the contents of `/tmp` and
