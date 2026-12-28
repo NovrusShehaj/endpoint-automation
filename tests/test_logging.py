@@ -207,3 +207,18 @@ def test_usage_error_honors_abbreviated_no_log(tmp_path: Path) -> None:
     log_file = tmp_path / "abbreviated-usage-error.log"
     assert main(["--no-l", "--log-file", str(log_file), "scan", "teapot"]) == 1
     assert not log_file.exists()
+
+
+def test_malformed_option_does_not_discard_no_log(tmp_path: Path) -> None:
+    log_file = tmp_path / "malformed-no-log.log"
+    code = main(["--no-log", "--log-file", str(log_file), "scan", "os", "--config"])
+    assert code == 1
+    assert not log_file.exists()
+
+
+def test_malformed_option_does_not_discard_log_file(tmp_path: Path) -> None:
+    log_file = tmp_path / "malformed-log-file.log"
+    code = main(["--log-file", str(log_file), "scan", "os", "--config"])
+    assert code == 1
+    record = json.loads(log_file.read_text(encoding="utf-8").strip())
+    assert record["exit_code"] == 1

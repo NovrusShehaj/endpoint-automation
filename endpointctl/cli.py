@@ -45,6 +45,21 @@ __all__ = ["build_parser", "main", "run"]
 
 REMEDIATION_TARGETS: tuple[str, ...] = ("disk", "encryption")
 
+_EARLY_VALUE_OPTIONS: dict[str, str] = {
+    "--config": "config",
+    "--log-file": "log_file",
+}
+_EARLY_FLAG_OPTIONS: dict[str, str] = {
+    "--json": "json",
+    "--verbose": "verbose",
+    "--quiet": "quiet",
+    "--no-log": "no_log",
+}
+_COMMON_OPTION_NAMES: tuple[str, ...] = (
+    *_EARLY_VALUE_OPTIONS,
+    *_EARLY_FLAG_OPTIONS,
+)
+
 
 class UsageError(Exception):
     """Raised instead of ``SystemExit(2)`` so argparse cannot claim exit code 2."""
@@ -254,14 +269,44 @@ def run(argv: Sequence[str] | None = None) -> int:
     return main(argv)
 
 
+def _resolve_early_option(argument: str) -> tuple[str | None, str | None]:
+    name, separator, inline_value = argument.partition("=")
+    value = inline_value if separator else None
+    if name in _COMMON_OPTION_NAMES:
+        return name, value
+    if not argument.startswith("--"):
+        return None, None
+    matches = [option for option in _COMMON_OPTION_NAMES if option.startswith(name)]
+    if len(matches) == 1:
+        return matches[0], value
+    return None, None
+
+
 def _early_options(raw_argv: Sequence[str]) -> argparse.Namespace:
-    """Parse logging-related global options from argv even when parsing failed."""
-    parser = _common_options()
-    try:
-        options, _unknown = parser.parse_known_args(list(raw_argv))
-    except (UsageError, SystemExit):
-        return _apply_defaults(argparse.Namespace())
-    return _apply_defaults(options)
+    """Recover logging-related global options even when another argument is malformed."""
+    options = _apply_defaults(argparse.Namespace())
+    tokens = list(raw_argv)
+    index = 0
+    while index < len(tokens):
+        argument = tokens[index]
+        index += 1
+        if argument == "--":
+            break
+        if not argument.startswith("-") or argument == "-":
+            continue
+        option, inline_value = _resolve_early_option(argument)
+        if option is None:
+            continue
+        if option in _EARLY_VALUE_OPTIONS:
+            value = inline_value
+            if value is None and index < len(tokens) and not tokens[index].startswith("-"):
+                value = tokens[index]
+                index += 1
+            if value is not None:
+                setattr(options, _EARLY_VALUE_OPTIONS[option], value)
+        elif inline_value is None:
+            setattr(options, _EARLY_FLAG_OPTIONS[option], True)
+    return options
 
 
 def _resolve_early_config(options: argparse.Namespace) -> Config:
