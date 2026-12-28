@@ -178,7 +178,40 @@ def test_linux_unencrypted_is_a_warning(monkeypatch: pytest.MonkeyPatch, fixture
     result = check_encryption(default_config())
     assert result.status is Status.WARNING
     assert result.data["encrypted"] is False
-    assert "NOT active" in result.message
+    assert "root-filesystem encryption is NOT active on /" in result.message
+
+
+def test_linux_encrypted_message_claims_only_the_root_filesystem(
+    monkeypatch: pytest.MonkeyPatch, fixture_text
+) -> None:
+    """Linux inspects the root filesystem's device chain, not every disk.
+
+    A separate unencrypted /home disk must not be reported as covered by
+    "full-disk encryption is active".
+    """
+    monkeypatch.setattr(encryption_module.platform, "system", lambda: "Linux")
+    monkeypatch.setattr(
+        encryption_module,
+        "run_os_tool",
+        lambda argv, timeout: FakeToolResult(stdout=fixture_text("lsblk_luks_plain.json")),
+    )
+    result = check_encryption(default_config())
+    assert result.status is Status.OK
+    assert result.message == "root-filesystem encryption is active on /"
+    assert "full-disk" not in result.message
+
+
+def test_windows_message_keeps_full_disk_scope(
+    monkeypatch: pytest.MonkeyPatch, fixture_text
+) -> None:
+    monkeypatch.setattr(encryption_module.platform, "system", lambda: "Windows")
+    monkeypatch.setattr(
+        encryption_module,
+        "run_os_tool",
+        lambda argv, timeout: FakeToolResult(stdout=fixture_text("manage_bde_on.txt")),
+    )
+    result = check_encryption(default_config())
+    assert result.message == "full-disk encryption is active on C:"
 
 
 @pytest.mark.parametrize(
