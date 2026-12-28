@@ -5,7 +5,8 @@ Operational contract:
 * a subcommand is required; a bare invocation prints help and exits non-zero
 * ``--json`` prints exactly one JSON object for automation
 * findings affect the exit code (see :class:`~endpointctl.models.ExitCode`)
-* every invocation writes one structured audit record
+* every command invocation writes one structured audit record, including
+  usage and configuration failures
 * the ``remediate`` command is registered only when
   ``ENDPOINTCTL_ENABLE_REMEDIATION`` is set, and never applies changes
 
@@ -20,13 +21,21 @@ import logging
 import sys
 import time
 from collections.abc import Sequence
+from dataclasses import replace
 from pathlib import Path
 from typing import Any, NoReturn
 
 from rich.console import Console
 
 from endpointctl import __version__
-from endpointctl.config import Config, ConfigError, load_config, remediation_enabled
+from endpointctl.config import (
+    Config,
+    ConfigError,
+    default_config,
+    default_logging_config,
+    load_config,
+    remediation_enabled,
+)
 from endpointctl.models import ExitCode, ScanReport, ScanResult, Status
 from endpointctl.reporting.logger import audit, configure_logging, invocation_context
 from endpointctl.reporting.render import render_json, render_text
@@ -35,6 +44,21 @@ from endpointctl.scanner import SCAN_TARGETS, run_scan
 __all__ = ["build_parser", "main", "run"]
 
 REMEDIATION_TARGETS: tuple[str, ...] = ("disk", "encryption")
+
+_EARLY_VALUE_OPTIONS: dict[str, str] = {
+    "--config": "config",
+    "--log-file": "log_file",
+}
+_EARLY_FLAG_OPTIONS: dict[str, str] = {
+    "--json": "json",
+    "--verbose": "verbose",
+    "--quiet": "quiet",
+    "--no-log": "no_log",
+}
+_COMMON_OPTION_NAMES: tuple[str, ...] = (
+    *_EARLY_VALUE_OPTIONS,
+    *_EARLY_FLAG_OPTIONS,
+)
 
 
 class UsageError(Exception):
@@ -150,10 +174,18 @@ def build_parser(*, remediation: bool = False) -> argparse.ArgumentParser:
 def main(argv: Sequence[str] | None = None) -> int:
     """Run the CLI and return a process exit code. Never raises."""
     raw_argv = list(sys.argv[1:] if argv is None else argv)
+    started = time.monotonic()
     parser = build_parser(remediation=remediation_enabled())
 
     if not raw_argv:
         parser.print_help()
+        _audit_early_exit(
+            raw_argv,
+            command=None,
+            target=None,
+            exit_code=ExitCode.USAGE,
+            started=started,
+        )
         return int(ExitCode.USAGE)
 
     try:
@@ -161,6 +193,14 @@ def main(argv: Sequence[str] | None = None) -> int:
     except UsageError as exc:
         parser.print_usage(sys.stderr)
         print(f"{parser.prog}: error: {exc}", file=sys.stderr)
+        command, target = _guess_command_target(raw_argv)
+        _audit_early_exit(
+            raw_argv,
+            command=command,
+            target=target,
+            exit_code=ExitCode.USAGE,
+            started=started,
+        )
         return int(ExitCode.USAGE)
     except SystemExit as exc:  # --help / --version
         return int(ExitCode.OK) if not exc.code else int(ExitCode.USAGE)
@@ -169,6 +209,14 @@ def main(argv: Sequence[str] | None = None) -> int:
         config = load_config(args.config)
     except ConfigError as exc:
         print(f"endpointctl: configuration error: {exc}", file=sys.stderr)
+        _audit_early_exit(
+            raw_argv,
+            command=getattr(args, "command", None),
+            target=getattr(args, "target", None),
+            exit_code=ExitCode.USAGE,
+            started=started,
+            args=args,
+        )
         return int(ExitCode.USAGE)
 
     log_file: Path | None = None
@@ -183,7 +231,6 @@ def main(argv: Sequence[str] | None = None) -> int:
     )
 
     console = Console(stderr=False, quiet=args.quiet)
-    started = time.monotonic()
     context = invocation_context(raw_argv)
     exit_code = int(ExitCode.UNEXPECTED)
     report: ScanReport | None = None
@@ -220,6 +267,101 @@ def main(argv: Sequence[str] | None = None) -> int:
 def run(argv: Sequence[str] | None = None) -> int:
     """Backwards-compatible alias used by ``main.py``."""
     return main(argv)
+
+
+def _resolve_early_option(argument: str) -> tuple[str | None, str | None]:
+    name, separator, inline_value = argument.partition("=")
+    value = inline_value if separator else None
+    if name in _COMMON_OPTION_NAMES:
+        return name, value
+    if not argument.startswith("--"):
+        return None, None
+    matches = [option for option in _COMMON_OPTION_NAMES if option.startswith(name)]
+    if len(matches) == 1:
+        return matches[0], value
+    return None, None
+
+
+def _early_options(raw_argv: Sequence[str]) -> argparse.Namespace:
+    """Recover logging-related global options even when another argument is malformed."""
+    options = _apply_defaults(argparse.Namespace())
+    tokens = list(raw_argv)
+    index = 0
+    while index < len(tokens):
+        argument = tokens[index]
+        index += 1
+        if argument == "--":
+            break
+        if not argument.startswith("-") or argument == "-":
+            continue
+        option, inline_value = _resolve_early_option(argument)
+        if option is None:
+            continue
+        if option in _EARLY_VALUE_OPTIONS:
+            value = inline_value
+            if value is None and index < len(tokens) and not tokens[index].startswith("-"):
+                value = tokens[index]
+                index += 1
+            if value is not None:
+                setattr(options, _EARLY_VALUE_OPTIONS[option], value)
+        elif inline_value is None:
+            setattr(options, _EARLY_FLAG_OPTIONS[option], True)
+    return options
+
+
+def _resolve_early_config(options: argparse.Namespace) -> Config:
+    """Use the effective config for early-failure logging, falling back to defaults."""
+    try:
+        return load_config(options.config)
+    except ConfigError:
+        pass
+    try:
+        return replace(default_config(), logging=default_logging_config())
+    except ConfigError:
+        return default_config()
+
+
+def _guess_command_target(raw_argv: Sequence[str]) -> tuple[str | None, str | None]:
+    for index, token in enumerate(raw_argv):
+        if token in {"scan", "remediate"}:
+            following = raw_argv[index + 1] if index + 1 < len(raw_argv) else None
+            if following is not None and not following.startswith("-"):
+                return token, following
+            return token, None
+    return None, None
+
+
+def _audit_early_exit(
+    raw_argv: Sequence[str],
+    *,
+    command: str | None,
+    target: str | None,
+    exit_code: ExitCode,
+    started: float,
+    args: argparse.Namespace | None = None,
+) -> None:
+    """Record an invocation that failed before the normal logging path."""
+    options = args if args is not None else _early_options(raw_argv)
+    if options.no_log:
+        return
+
+    config = _resolve_early_config(options)
+    log_file = Path(options.log_file) if options.log_file else config.logging.file
+    configure_logging(
+        log_file,
+        level=logging.DEBUG if options.verbose else logging.INFO,
+        max_bytes=config.logging.max_bytes,
+        backup_count=config.logging.backup_count,
+    )
+    audit(
+        "invocation",
+        **invocation_context(list(raw_argv)),
+        command=command,
+        target=target,
+        status=Status.ERROR.value,
+        exit_code=int(exit_code),
+        duration_ms=round((time.monotonic() - started) * 1000, 1),
+    )
 
 
 def _handle_scan(

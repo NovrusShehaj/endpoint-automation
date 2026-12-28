@@ -93,3 +93,132 @@ def test_audit_log_never_contains_encryption_tool_output(tmp_path: Path) -> None
     contents = log_file.read_text(encoding="utf-8")
     assert "manage-bde" not in contents
     assert "fdesetup" not in contents
+
+
+def test_usage_error_writes_an_audit_record(tmp_path: Path) -> None:
+    log_file = tmp_path / "usage-error.log"
+    assert main(["--log-file", str(log_file), "scan", "teapot"]) == 1
+    lines = log_file.read_text(encoding="utf-8").strip().splitlines()
+    assert len(lines) == 1
+    record = json.loads(lines[0])
+    assert record["argv"] == ["--log-file", str(log_file), "scan", "teapot"]
+    assert record["command"] == "scan"
+    assert record["target"] == "teapot"
+    assert record["status"] == "ERROR"
+    assert record["exit_code"] == 1
+
+
+def test_bare_invocation_writes_an_audit_record(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    log_file = tmp_path / "bare.log"
+    monkeypatch.setenv("ENDPOINTCTL_LOG_FILE", str(log_file))
+    assert main([]) == 1
+    record = json.loads(log_file.read_text(encoding="utf-8").strip())
+    assert record["argv"] == []
+    assert record["command"] is None
+    assert record["target"] is None
+    assert record["status"] == "ERROR"
+    assert record["exit_code"] == 1
+
+
+def test_configuration_error_writes_an_audit_record(tmp_path: Path) -> None:
+    log_file = tmp_path / "config-error.log"
+    bad = tmp_path / "bad.toml"
+    bad.write_text("[disk]\nwarning_threshold = 250\n", encoding="utf-8")
+    code = main(["--log-file", str(log_file), "--config", str(bad), "scan", "disk"])
+    assert code == 1
+    lines = log_file.read_text(encoding="utf-8").strip().splitlines()
+    assert len(lines) == 1
+    record = json.loads(lines[0])
+    assert record["command"] == "scan"
+    assert record["target"] == "disk"
+    assert record["status"] == "ERROR"
+    assert record["exit_code"] == 1
+
+
+def test_usage_error_respects_no_log(tmp_path: Path) -> None:
+    log_file = tmp_path / "suppressed.log"
+    assert main(["--no-log", "--log-file", str(log_file), "scan", "teapot"]) == 1
+    assert not log_file.exists()
+
+
+def test_usage_error_uses_the_env_log_file(tmp_path: Path) -> None:
+    log_file = tmp_path / "audit" / "endpoint.log"
+    assert main(["--json", "scan", "teapot"]) == 1
+    record = json.loads(log_file.read_text(encoding="utf-8").strip())
+    assert record["exit_code"] == 1
+    assert record["hostname"]
+
+
+def test_usage_error_uses_configured_logging(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.delenv("ENDPOINTCTL_LOG_FILE", raising=False)
+    log_file = tmp_path / "configured.log"
+    config_path = tmp_path / "fleet.toml"
+    config_path.write_text(
+        f"[logging]\nfile = {json.dumps(str(log_file))}\nmax_bytes = 2048\nbackup_count = 1\n",
+        encoding="utf-8",
+    )
+    assert main(["--config", str(config_path), "scan", "teapot"]) == 1
+    record = json.loads(log_file.read_text(encoding="utf-8").strip())
+    assert record["exit_code"] == 1
+    handler = next(
+        h
+        for h in logging.getLogger(ROOT_LOGGER_NAME).handlers
+        if isinstance(h, logging.handlers.RotatingFileHandler)
+    )
+    assert handler.maxBytes == 2048
+    assert handler.backupCount == 1
+
+
+def test_configuration_error_uses_env_logging_overrides(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    log_file = tmp_path / "env-config-error.log"
+    monkeypatch.setenv("ENDPOINTCTL_LOG_FILE", str(log_file))
+    monkeypatch.setenv("ENDPOINTCTL_LOG_MAX_BYTES", "4096")
+    monkeypatch.setenv("ENDPOINTCTL_LOG_BACKUP_COUNT", "5")
+    bad = tmp_path / "bad.toml"
+    bad.write_text("[disk]\nwarning_threshold = 250\n", encoding="utf-8")
+    assert main(["--config", str(bad), "scan", "disk"]) == 1
+    record = json.loads(log_file.read_text(encoding="utf-8").strip())
+    assert record["exit_code"] == 1
+    handler = next(
+        h
+        for h in logging.getLogger(ROOT_LOGGER_NAME).handlers
+        if isinstance(h, logging.handlers.RotatingFileHandler)
+    )
+    assert handler.maxBytes == 4096
+    assert handler.backupCount == 5
+
+
+def test_configuration_error_honors_abbreviated_no_log(tmp_path: Path) -> None:
+    log_file = tmp_path / "abbreviated-config-error.log"
+    bad = tmp_path / "bad.toml"
+    bad.write_text("[disk]\nwarning_threshold = 250\n", encoding="utf-8")
+    code = main(["--no-l", "--log-file", str(log_file), "--config", str(bad), "scan", "os"])
+    assert code == 1
+    assert not log_file.exists()
+
+
+def test_usage_error_honors_abbreviated_no_log(tmp_path: Path) -> None:
+    log_file = tmp_path / "abbreviated-usage-error.log"
+    assert main(["--no-l", "--log-file", str(log_file), "scan", "teapot"]) == 1
+    assert not log_file.exists()
+
+
+def test_malformed_option_does_not_discard_no_log(tmp_path: Path) -> None:
+    log_file = tmp_path / "malformed-no-log.log"
+    code = main(["--no-log", "--log-file", str(log_file), "scan", "os", "--config"])
+    assert code == 1
+    assert not log_file.exists()
+
+
+def test_malformed_option_does_not_discard_log_file(tmp_path: Path) -> None:
+    log_file = tmp_path / "malformed-log-file.log"
+    code = main(["--log-file", str(log_file), "scan", "os", "--config"])
+    assert code == 1
+    record = json.loads(log_file.read_text(encoding="utf-8").strip())
+    assert record["exit_code"] == 1

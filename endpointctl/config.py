@@ -17,6 +17,7 @@ from __future__ import annotations
 
 import os
 import tomllib
+from collections.abc import Mapping
 from dataclasses import dataclass, replace
 from pathlib import Path, PurePosixPath, PureWindowsPath
 from typing import Any
@@ -30,6 +31,7 @@ __all__ = [
     "ProcessConfig",
     "SecurityConfig",
     "default_config",
+    "default_logging_config",
     "load_config",
     "normalise_process_name",
     "remediation_enabled",
@@ -155,6 +157,24 @@ def default_log_file() -> Path:
     state_home = os.environ.get("XDG_STATE_HOME")
     root = Path(state_home) if state_home else Path.home() / ".local" / "state"
     return root / "endpointctl" / "endpoint.log"
+
+
+def default_logging_config(env: dict[str, str] | None = None) -> LoggingConfig:
+    """Default logging settings with ``ENDPOINTCTL_LOG_*`` overrides; reads no file."""
+    environ = os.environ if env is None else env
+    logging_config = _apply_logging_env(
+        LoggingConfig(
+            file=default_log_file(),
+            max_bytes=DEFAULT_LOG_MAX_BYTES,
+            backup_count=DEFAULT_LOG_BACKUP_COUNT,
+        ),
+        environ,
+    )
+    if logging_config.max_bytes <= 0:
+        raise ConfigError("logging.max_bytes must be positive")
+    if logging_config.backup_count < 0:
+        raise ConfigError("logging.backup_count must not be negative")
+    return logging_config
 
 
 def default_config() -> Config:
@@ -354,21 +374,7 @@ def _apply_env(config: Config, environ: dict[str, str]) -> Config:
             ),
         )
 
-    logging_config = config.logging
-    if "ENDPOINTCTL_LOG_FILE" in environ:
-        logging_config = replace(logging_config, file=Path(environ["ENDPOINTCTL_LOG_FILE"]))
-    if "ENDPOINTCTL_LOG_MAX_BYTES" in environ:
-        logging_config = replace(
-            logging_config,
-            max_bytes=_env_int(environ["ENDPOINTCTL_LOG_MAX_BYTES"], "ENDPOINTCTL_LOG_MAX_BYTES"),
-        )
-    if "ENDPOINTCTL_LOG_BACKUP_COUNT" in environ:
-        logging_config = replace(
-            logging_config,
-            backup_count=_env_int(
-                environ["ENDPOINTCTL_LOG_BACKUP_COUNT"], "ENDPOINTCTL_LOG_BACKUP_COUNT"
-            ),
-        )
+    logging_config = _apply_logging_env(config.logging, environ)
 
     return replace(
         config,
@@ -379,6 +385,24 @@ def _apply_env(config: Config, environ: dict[str, str]) -> Config:
         logging=logging_config,
         remediation=RemediationConfig(enabled=remediation_enabled(environ)),
     )
+
+
+def _apply_logging_env(config: LoggingConfig, environ: Mapping[str, str]) -> LoggingConfig:
+    if "ENDPOINTCTL_LOG_FILE" in environ:
+        config = replace(config, file=Path(environ["ENDPOINTCTL_LOG_FILE"]))
+    if "ENDPOINTCTL_LOG_MAX_BYTES" in environ:
+        config = replace(
+            config,
+            max_bytes=_env_int(environ["ENDPOINTCTL_LOG_MAX_BYTES"], "ENDPOINTCTL_LOG_MAX_BYTES"),
+        )
+    if "ENDPOINTCTL_LOG_BACKUP_COUNT" in environ:
+        config = replace(
+            config,
+            backup_count=_env_int(
+                environ["ENDPOINTCTL_LOG_BACKUP_COUNT"], "ENDPOINTCTL_LOG_BACKUP_COUNT"
+            ),
+        )
+    return config
 
 
 def _validate(config: Config) -> Config:

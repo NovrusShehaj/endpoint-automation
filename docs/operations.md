@@ -56,6 +56,10 @@ need encryption coverage enforced.
 * Override with `--log-file PATH` or `ENDPOINTCTL_LOG_FILE`; disable with `--no-log`.
 * Rotating: 5 MB per file, 3 backups (configurable). It cannot grow unbounded.
 * Format: one JSON object per line.
+* Usage and configuration failures (including a bare invocation) are audited too
+  with exit code 1 and status `ERROR`, honouring `--log-file`,
+  `ENDPOINTCTL_LOG_FILE` and `--no-log`. `--help` and `--version` do not write
+  an audit record.
 
 ```json
 {"ts":"2026-09-13T16:38:12.421Z","level":"INFO","logger":"endpointctl",
