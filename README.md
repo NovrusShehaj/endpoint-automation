@@ -19,7 +19,7 @@ missing feature — see [Safety](#safety) and
 | Version | `0.1.0` (pre-1.0; the CLI contract may still change) |
 | Posture | Scan-only. Remediation is preview-only and off by default. |
 | Python | 3.11 – 3.14 (`requires-python = ">=3.11,<3.15"`) |
-| Tested | Linux on hardware/CI. Windows and macOS logic is covered by recorded output fixtures, **not** by hardware testing. |
+| Tested | Linux on hardware/CI. Windows, macOS and Linux LUKS parsing is covered by recorded output fixtures, **not** by hardware testing. |
 | License | **Not yet chosen.** Absent a `LICENSE` file this is all-rights-reserved; see [docs/open-questions.md](docs/open-questions.md#q5--license). |
 
 ### Support matrix
@@ -28,11 +28,12 @@ missing feature — see [Safety](#safety) and
 |---|---|---|---|
 | `scan os` — host metadata | ✅ | ✅ | ✅ |
 | `scan disk` — capacity vs threshold | ✅ | ✅ | ✅ |
-| `scan encryption` — full-disk encryption | ⛔ `UNSUPPORTED` (LUKS detection is not in v1) | ✅ `manage-bde -status` | ✅ `fdesetup status` |
+| `scan encryption` — full-disk encryption | ✅ `lsblk --json` (LUKS/dm-crypt) | ✅ `manage-bde -status` | ✅ `fdesetup status` |
 | `scan security` — elevation + protection agents | ✅ | ✅ | ✅ |
 
-Encryption parsing assumes the **English** output of `manage-bde` / `fdesetup`.
-Unrecognised output is reported as `ERROR`, never as "encrypted".
+Encryption parsing assumes the **English** output of `manage-bde` / `fdesetup`;
+Linux uses structured `lsblk --json` output. Unrecognised output is reported as
+`ERROR`, never as "encrypted".
 
 ---
 
@@ -261,8 +262,8 @@ Linux plus 3.12 on Windows and macOS, then builds a wheel, installs it into a
 clean virtualenv and smoke-tests the console script.
 
 Tests never call real encryption tools, never delete anything, and never run an
-apply path. Windows and macOS parsing is locked by recorded fixtures in
-`tests/fixtures/`, including the case where a fully decrypted BitLocker volume
+apply path. Windows, macOS and Linux LUKS parsing is locked by recorded fixtures
+in `tests/fixtures/`, including the case where a fully decrypted BitLocker volume
 must report `encrypted: false`.
 
 ---
@@ -273,7 +274,6 @@ Deliberately out of scope until the scan contract has proven itself in
 production:
 
 * Enabling full-disk encryption, or any destructive remediation
-* Linux LUKS/dm-crypt detection (planned next; today Linux returns `UNSUPPORTED`)
 * CSV export and a richer severity model
 * REST API / Web UI, ITSM integrations, an in-process scheduler
 * Signed releases and an internal package feed

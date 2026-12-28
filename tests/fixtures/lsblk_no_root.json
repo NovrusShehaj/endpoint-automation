@@ -1,0 +1,18 @@
+{
+  "blockdevices": [
+    {
+      "name": "sda",
+      "type": "disk",
+      "fstype": null,
+      "mountpoint": null,
+      "children": [
+        {
+          "name": "sda1",
+          "type": "part",
+          "fstype": "ext4",
+          "mountpoint": "/boot"
+        }
+      ]
+    }
+  ]
+}
