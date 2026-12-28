@@ -13,7 +13,17 @@ REPORT = ScanReport(
             name="disk_encryption",
             status=Status.WARNING,
             message="not active",
-            data={"encrypted": False, "raw_output": "SECRET-LOOKING TOOL OUTPUT"},
+            data={
+                "encrypted": False,
+                "raw_output": "SECRET-LOOKING TOOL OUTPUT",
+                "volumes": [
+                    {
+                        "volume": "C:",
+                        "encrypted": False,
+                        "raw_output": "NESTED SECRET TOOL OUTPUT",
+                    }
+                ],
+            },
         ),
     )
 )
@@ -25,14 +35,53 @@ def test_json_is_parseable_and_stable() -> None:
     assert payload["results"][0]["data"]["encrypted"] is False
 
 
+def test_json_hides_raw_output_unless_verbose() -> None:
+    text = render_json(REPORT)
+    assert "SECRET-LOOKING TOOL OUTPUT" not in text
+    assert "NESTED SECRET TOOL OUTPUT" not in text
+    payload = json.loads(text)
+    assert "raw_output" not in payload["results"][0]["data"]
+    assert "raw_output" not in payload["results"][0]["data"]["volumes"][0]
+
+
+def test_json_includes_raw_output_when_verbose() -> None:
+    text = render_json(REPORT, verbose=True)
+    assert "SECRET-LOOKING TOOL OUTPUT" in text
+    assert "NESTED SECRET TOOL OUTPUT" in text
+
+
 def test_text_hides_raw_output_unless_verbose() -> None:
     console = Console(record=True, width=120, force_terminal=False)
     render_text(REPORT, console)
-    assert "SECRET-LOOKING TOOL OUTPUT" not in console.export_text()
+    output = console.export_text()
+    assert "SECRET-LOOKING TOOL OUTPUT" not in output
+    assert "NESTED SECRET TOOL OUTPUT" not in output
 
     console = Console(record=True, width=120, force_terminal=False)
     render_text(REPORT, console, verbose=True)
-    assert "SECRET-LOOKING TOOL OUTPUT" in console.export_text()
+    output = console.export_text()
+    assert "SECRET-LOOKING TOOL OUTPUT" in output
+    assert "NESTED SECRET TOOL OUTPUT" in output
+
+
+def test_text_does_not_interpret_markup_in_tool_output() -> None:
+    report = ScanReport(
+        (
+            ScanResult(
+                name="disk_usage",
+                status=Status.ERROR,
+                message="[bold]untrusted[/bold]",
+                data={"detail": "[/notbold]"},
+                error="[oops]",
+            ),
+        )
+    )
+    console = Console(record=True, width=120, force_terminal=False)
+    render_text(report, console)
+    output = console.export_text()
+    assert "[bold]untrusted[/bold]" in output
+    assert "[/notbold]" in output
+    assert "[oops]" in output
 
 
 def test_text_shows_the_aggregate_status() -> None:

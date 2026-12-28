@@ -63,9 +63,10 @@ coverage enforced.
 ```
 
 **Never logged:** raw `manage-bde` / `fdesetup` output (it can contain volume
-identifiers and key-protector hints), process listings, and file contents. If a
-log destination is unwritable the run continues and reports the reason on
-stderr — a logging failure never fails a scan.
+identifiers and key-protector hints), process listings, and file contents. Raw
+OS-tool output is also omitted from the report (JSON and text) unless
+`--verbose` is passed. If a log destination is unwritable the run continues and
+reports the reason on stderr — a logging failure never fails a scan.
 
 Importing the package writes nothing. If you see a `logs/` directory appear
 next to your working directory, that is an old version.

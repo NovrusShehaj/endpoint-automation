@@ -122,6 +122,25 @@ def test_quiet_suppresses_human_output(stub_scanners, capsys) -> None:
     assert capsys.readouterr().out == ""
 
 
+def test_cli_json_gates_raw_output_behind_verbose(monkeypatch: pytest.MonkeyPatch, capsys) -> None:
+    monkeypatch.setitem(
+        SCANNERS,
+        "encryption",
+        lambda config: ScanResult(
+            name="disk_encryption",
+            status=Status.OK,
+            data={"volumes": [{"volume": "C:", "raw_output": "Tool Secret Output"}]},
+        ),
+    )
+    assert main(["--json", "scan", "encryption", "--no-log"]) == ExitCode.OK
+    payload = json.loads(capsys.readouterr().out)
+    assert "Tool Secret Output" not in json.dumps(payload)
+
+    assert main(["--json", "--verbose", "scan", "encryption", "--no-log"]) == ExitCode.OK
+    payload = json.loads(capsys.readouterr().out)
+    assert "Tool Secret Output" in json.dumps(payload)
+
+
 # --- remediation gate -------------------------------------------------------
 
 

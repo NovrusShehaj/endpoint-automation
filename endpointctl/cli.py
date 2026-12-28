@@ -278,6 +278,6 @@ def _handle_remediate(
 
 def _emit(report: ScanReport, args: argparse.Namespace, console: Console) -> None:
     if args.json:
-        print(render_json(report))
+        print(render_json(report, verbose=args.verbose))
         return
     render_text(report, console, verbose=args.verbose)

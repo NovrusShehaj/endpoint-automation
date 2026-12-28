@@ -25,6 +25,9 @@ versions shipped live remediations that could delete the contents of `/tmp` and
   skipped, and fails closed when it cannot be determined.
 * Every OS-tool call goes through a single helper with a fixed argv, no shell
   and a hard timeout.
+* Raw OS-tool output (`raw_output` fields at any depth in `data`) is omitted
+  from both JSON and human-readable output unless `--verbose` is given. It was
+  previously always embedded in the `--json` payload.
 
 ### Fixed
 
@@ -50,6 +53,8 @@ versions shipped live remediations that could delete the contents of `/tmp` and
   and exiting 0.
 * Cancellation, EOF on a non-interactive stdin and Ctrl-C no longer produce
   tracebacks.
+* Human-readable output escapes tool output, messages and errors so Rich never
+  interprets untrusted text as markup.
 
 ### Added
 
