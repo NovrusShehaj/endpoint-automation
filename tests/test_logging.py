@@ -149,3 +149,61 @@ def test_usage_error_uses_the_env_log_file(tmp_path: Path) -> None:
     record = json.loads(log_file.read_text(encoding="utf-8").strip())
     assert record["exit_code"] == 1
     assert record["hostname"]
+
+
+def test_usage_error_uses_configured_logging(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.delenv("ENDPOINTCTL_LOG_FILE", raising=False)
+    log_file = tmp_path / "configured.log"
+    config_path = tmp_path / "fleet.toml"
+    config_path.write_text(
+        f"[logging]\nfile = {json.dumps(str(log_file))}\nmax_bytes = 2048\nbackup_count = 1\n",
+        encoding="utf-8",
+    )
+    assert main(["--config", str(config_path), "scan", "teapot"]) == 1
+    record = json.loads(log_file.read_text(encoding="utf-8").strip())
+    assert record["exit_code"] == 1
+    handler = next(
+        h
+        for h in logging.getLogger(ROOT_LOGGER_NAME).handlers
+        if isinstance(h, logging.handlers.RotatingFileHandler)
+    )
+    assert handler.maxBytes == 2048
+    assert handler.backupCount == 1
+
+
+def test_configuration_error_uses_env_logging_overrides(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    log_file = tmp_path / "env-config-error.log"
+    monkeypatch.setenv("ENDPOINTCTL_LOG_FILE", str(log_file))
+    monkeypatch.setenv("ENDPOINTCTL_LOG_MAX_BYTES", "4096")
+    monkeypatch.setenv("ENDPOINTCTL_LOG_BACKUP_COUNT", "5")
+    bad = tmp_path / "bad.toml"
+    bad.write_text("[disk]\nwarning_threshold = 250\n", encoding="utf-8")
+    assert main(["--config", str(bad), "scan", "disk"]) == 1
+    record = json.loads(log_file.read_text(encoding="utf-8").strip())
+    assert record["exit_code"] == 1
+    handler = next(
+        h
+        for h in logging.getLogger(ROOT_LOGGER_NAME).handlers
+        if isinstance(h, logging.handlers.RotatingFileHandler)
+    )
+    assert handler.maxBytes == 4096
+    assert handler.backupCount == 5
+
+
+def test_configuration_error_honors_abbreviated_no_log(tmp_path: Path) -> None:
+    log_file = tmp_path / "abbreviated-config-error.log"
+    bad = tmp_path / "bad.toml"
+    bad.write_text("[disk]\nwarning_threshold = 250\n", encoding="utf-8")
+    code = main(["--no-l", "--log-file", str(log_file), "--config", str(bad), "scan", "os"])
+    assert code == 1
+    assert not log_file.exists()
+
+
+def test_usage_error_honors_abbreviated_no_log(tmp_path: Path) -> None:
+    log_file = tmp_path / "abbreviated-usage-error.log"
+    assert main(["--no-l", "--log-file", str(log_file), "scan", "teapot"]) == 1
+    assert not log_file.exists()

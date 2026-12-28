@@ -136,3 +136,19 @@ def test_log_file_default_is_not_the_working_directory() -> None:
     log_file = default_config().logging.file
     assert log_file.is_absolute()
     assert Path.cwd() not in log_file.parents
+
+
+def test_default_logging_config_applies_env_overrides(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("ENDPOINTCTL_LOG_FILE", "/tmp/endpoint-test.log")
+    monkeypatch.setenv("ENDPOINTCTL_LOG_MAX_BYTES", "1234")
+    monkeypatch.setenv("ENDPOINTCTL_LOG_BACKUP_COUNT", "2")
+    logging_config = config_module.default_logging_config()
+    assert logging_config.file == Path("/tmp/endpoint-test.log")
+    assert logging_config.max_bytes == 1234
+    assert logging_config.backup_count == 2
+
+
+def test_default_logging_config_rejects_invalid_env(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("ENDPOINTCTL_LOG_MAX_BYTES", "0")
+    with pytest.raises(ConfigError):
+        config_module.default_logging_config()

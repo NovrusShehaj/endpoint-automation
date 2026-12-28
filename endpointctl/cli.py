@@ -18,10 +18,10 @@ from __future__ import annotations
 
 import argparse
 import logging
-import os
 import sys
 import time
 from collections.abc import Sequence
+from dataclasses import replace
 from pathlib import Path
 from typing import Any, NoReturn
 
@@ -32,6 +32,7 @@ from endpointctl.config import (
     Config,
     ConfigError,
     default_config,
+    default_logging_config,
     load_config,
     remediation_enabled,
 )
@@ -199,6 +200,7 @@ def main(argv: Sequence[str] | None = None) -> int:
             target=getattr(args, "target", None),
             exit_code=ExitCode.USAGE,
             started=started,
+            args=args,
         )
         return int(ExitCode.USAGE)
 
@@ -252,18 +254,26 @@ def run(argv: Sequence[str] | None = None) -> int:
     return main(argv)
 
 
-def _flag_present(raw_argv: Sequence[str], flag: str) -> bool:
-    return flag in raw_argv
+def _early_options(raw_argv: Sequence[str]) -> argparse.Namespace:
+    """Parse logging-related global options from argv even when parsing failed."""
+    parser = _common_options()
+    try:
+        options, _unknown = parser.parse_known_args(list(raw_argv))
+    except (UsageError, SystemExit):
+        return _apply_defaults(argparse.Namespace())
+    return _apply_defaults(options)
 
 
-def _option_value(raw_argv: Sequence[str], option: str) -> str | None:
-    prefix = f"{option}="
-    for index, token in enumerate(raw_argv):
-        if token == option and index + 1 < len(raw_argv):
-            return raw_argv[index + 1]
-        if token.startswith(prefix):
-            return token[len(prefix) :]
-    return None
+def _resolve_early_config(options: argparse.Namespace) -> Config:
+    """Use the effective config for early-failure logging, falling back to defaults."""
+    try:
+        return load_config(options.config)
+    except ConfigError:
+        pass
+    try:
+        return replace(default_config(), logging=default_logging_config())
+    except ConfigError:
+        return default_config()
 
 
 def _guess_command_target(raw_argv: Sequence[str]) -> tuple[str | None, str | None]:
@@ -283,19 +293,20 @@ def _audit_early_exit(
     target: str | None,
     exit_code: ExitCode,
     started: float,
+    args: argparse.Namespace | None = None,
 ) -> None:
     """Record an invocation that failed before the normal logging path."""
-    if _flag_present(raw_argv, "--no-log"):
+    options = args if args is not None else _early_options(raw_argv)
+    if options.no_log:
         return
 
-    defaults = default_config()
-    log_file_value = _option_value(raw_argv, "--log-file") or os.environ.get("ENDPOINTCTL_LOG_FILE")
-    log_file = Path(log_file_value) if log_file_value else defaults.logging.file
+    config = _resolve_early_config(options)
+    log_file = Path(options.log_file) if options.log_file else config.logging.file
     configure_logging(
         log_file,
-        level=logging.DEBUG if _flag_present(raw_argv, "--verbose") else logging.INFO,
-        max_bytes=defaults.logging.max_bytes,
-        backup_count=defaults.logging.backup_count,
+        level=logging.DEBUG if options.verbose else logging.INFO,
+        max_bytes=config.logging.max_bytes,
+        backup_count=config.logging.backup_count,
     )
     audit(
         "invocation",
