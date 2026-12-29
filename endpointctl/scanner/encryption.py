@@ -35,6 +35,9 @@ _MANAGE_BDE_FIELD = re.compile(r"^\s*([A-Za-z][A-Za-z /-]+?):\s*(.+?)\s*$")
 _FILEVAULT_STATE = re.compile(r"^\s*FileVault is (On|Off)\b(.*)$", re.IGNORECASE | re.MULTILINE)
 _LSBLK_COLUMNS = "NAME,TYPE,FSTYPE,MOUNTPOINTS"
 _LSBLK_LEGACY_COLUMNS = "NAME,TYPE,FSTYPE,MOUNTPOINT"
+#: Linux only inspects the root filesystem's device chain, so its report says that
+#: rather than claiming the whole disk is encrypted.
+_LINUX_SCOPE = "root-filesystem"
 
 
 @dataclass(frozen=True)
@@ -286,7 +289,7 @@ def _check_linux(config: Config) -> ScanResult:
     failure = _tool_failure(result, "lsblk")
     if failure is not None:
         entry.update(status=Status.ERROR.value, encrypted=None, detail=failure)
-        return _build_result("lsblk", [entry], [Status.ERROR], [failure])
+        return _build_result("lsblk", [entry], [Status.ERROR], [failure], scope=_LINUX_SCOPE)
 
     state = parse_lsblk_json(result.stdout)
     status = _state_status(state)
@@ -300,7 +303,7 @@ def _check_linux(config: Config) -> ScanResult:
         raw_output=result.stdout.strip(),
     )
     errors = [] if state.encrypted is not None else [state.detail]
-    return _build_result("lsblk", [entry], [status], errors)
+    return _build_result("lsblk", [entry], [status], errors, scope=_LINUX_SCOPE)
 
 
 def _tool_failure(result: Any, tool: str) -> str | None:
@@ -329,6 +332,8 @@ def _build_result(
     volumes: list[dict[str, Any]],
     statuses: list[Status],
     errors: list[str],
+    *,
+    scope: str = "full-disk",
 ) -> ScanResult:
     aggregate = max(statuses, key=lambda s: s.severity) if statuses else Status.ERROR
     encrypted_values = [v.get("encrypted") for v in volumes]
@@ -342,16 +347,20 @@ def _build_result(
     return ScanResult(
         name="disk_encryption",
         status=aggregate,
-        message=_encryption_message(encrypted, volumes),
+        message=_encryption_message(encrypted, volumes, scope),
         data={"detector": detector, "encrypted": encrypted, "volumes": volumes},
         error="; ".join(errors) or None,
     )
 
 
-def _encryption_message(encrypted: bool | None, volumes: list[dict[str, Any]]) -> str:
+def _encryption_message(encrypted: bool | None, volumes: list[dict[str, Any]], scope: str) -> str:
+    """Wording matches what was verified: ``scope`` is ``full-disk`` only where the
+    tool reports the whole host (manage-bde, fdesetup); Linux inspects the root
+    filesystem's device chain, so it says ``root-filesystem`` and claims no more.
+    """
     names = ", ".join(str(v.get("volume")) for v in volumes) or "no volumes"
     if encrypted is True:
-        return f"full-disk encryption is active on {names}"
+        return f"{scope} encryption is active on {names}"
     if encrypted is False:
-        return f"full-disk encryption is NOT active on {names}"
-    return f"encryption state of {names} could not be determined"
+        return f"{scope} encryption is NOT active on {names}"
+    return f"{scope} encryption state of {names} could not be determined"

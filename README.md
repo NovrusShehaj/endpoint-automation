@@ -28,12 +28,14 @@ missing feature — see [Safety](#safety) and
 |---|---|---|---|
 | `scan os` — host metadata | ✅ | ✅ | ✅ |
 | `scan disk` — capacity vs threshold | ✅ | ✅ | ✅ |
-| `scan encryption` — full-disk encryption | ✅ `lsblk --json` (LUKS/dm-crypt) | ✅ `manage-bde -status` | ✅ `fdesetup status` |
+| `scan encryption` — disk encryption | ✅ `lsblk --json` (root filesystem, LUKS/dm-crypt) | ✅ `manage-bde -status` | ✅ `fdesetup status` |
 | `scan security` — elevation + protection agents | ✅ | ✅ | ✅ |
 
 Encryption parsing assumes the **English** output of `manage-bde` / `fdesetup`;
 Linux uses structured `lsblk --json` output. Unrecognised output is reported as
-`ERROR`, never as "encrypted".
+`ERROR`, never as "encrypted". Linux inspects the root filesystem's device chain
+only, so its report says `root-filesystem encryption`, not `full-disk`: a separate
+unencrypted data disk is outside what the scan verified.
 
 ---
 

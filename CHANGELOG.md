@@ -16,6 +16,11 @@ may still change between minor versions.
 
 ### Fixed
 
+* Linux `disk_encryption` messages now say `root-filesystem encryption` instead of
+  `full-disk encryption`. The scan inspects the root filesystem's device chain and
+  cannot see a separate unencrypted data disk, so the message no longer claims more
+  than was verified. Windows (`manage-bde`) and macOS (`fdesetup`) messages keep
+  `full-disk`.
 * Unknown-key and unknown-section configuration errors now name the offending
   config file, matching the other configuration errors.
 * `security.protection_processes` is de-duplicated after normalisation
