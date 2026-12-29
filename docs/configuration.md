@@ -30,8 +30,8 @@ A `--config` path that does not exist is an error rather than a silent fallback.
 | `logging.max_bytes` | integer | `5242880` | Rotation size. |
 | `logging.backup_count` | integer | `3` | Rotated files kept. |
 
-Unknown top-level sections and unknown keys inside a section are rejected, so a
-typo cannot silently disable a setting.
+Unknown top-level sections and unknown keys inside a section are rejected with
+the config file named in the error, so a typo cannot silently disable a setting.
 
 ## Environment overrides
 

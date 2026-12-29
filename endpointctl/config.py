@@ -271,7 +271,7 @@ def _section(document: dict[str, Any], name: str, source: Path | None) -> dict[s
     unknown = sorted(set(value) - _SECTION_KEYS[name])
     if unknown:
         raise ConfigError(
-            f"unknown key(s) in [{name}]: {', '.join(unknown)} "
+            f"unknown key(s) in [{name}] ({source or '<config>'}): {', '.join(unknown)} "
             f"(supported: {', '.join(sorted(_SECTION_KEYS[name]))})"
         )
     return value
@@ -282,7 +282,7 @@ def _apply_document(config: Config, document: dict[str, Any], source: Path | Non
     unknown = sorted(set(document) - known)
     if unknown:
         raise ConfigError(
-            f"unknown configuration section(s): {', '.join(unknown)} "
+            f"unknown configuration section(s) ({source or '<config>'}): {', '.join(unknown)} "
             f"(supported: {', '.join(sorted(known))})"
         )
 
@@ -425,8 +425,12 @@ def _validate(config: Config) -> Config:
     for name in config.security.protection_processes:
         canonical = normalise_process_name(name)
         if not canonical:
-            raise ConfigError("security.protection_processes entries must not be blank")
-        normalised_names.append(canonical)
+            raise ConfigError(
+                "security.protection_processes entries must be a process name, "
+                f"not blank or '.exe' alone (got {name!r})"
+            )
+        if canonical not in normalised_names:
+            normalised_names.append(canonical)
 
     timeout = config.process.timeout_seconds
     if not 0 < timeout <= 3600:

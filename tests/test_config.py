@@ -1,11 +1,24 @@
 from __future__ import annotations
 
+import ast
+import re
+from dataclasses import fields
 from pathlib import Path
 
 import pytest
 
 from endpointctl import config as config_module
-from endpointctl.config import ConfigError, default_config, load_config, remediation_enabled
+from endpointctl.config import (
+    ConfigError,
+    DiskConfig,
+    EncryptionConfig,
+    LoggingConfig,
+    ProcessConfig,
+    SecurityConfig,
+    default_config,
+    load_config,
+    remediation_enabled,
+)
 
 
 def write_config(tmp_path: Path, body: str) -> Path:
@@ -117,6 +130,62 @@ def test_process_names_are_normalised(tmp_path: Path) -> None:
         tmp_path, "[security]\nprotection_processes = ['  MsMpEng.EXE  ', 'falcond']\n"
     )
     assert load_config(path).security.protection_processes == ("msmpeng", "falcond")
+
+
+def test_process_names_are_deduplicated_after_normalisation(tmp_path: Path) -> None:
+    path = write_config(
+        tmp_path, "[security]\nprotection_processes = ['MsMpEng', 'msmpeng.exe', 'falcond']\n"
+    )
+    assert load_config(path).security.protection_processes == ("msmpeng", "falcond")
+
+
+def test_dot_exe_alone_names_the_offending_entry(tmp_path: Path) -> None:
+    path = write_config(tmp_path, "[security]\nprotection_processes = ['.exe']\n")
+    with pytest.raises(ConfigError, match=r"protection_processes.*'\.exe'"):
+        load_config(path)
+
+
+def test_unknown_key_error_names_the_config_file(tmp_path: Path) -> None:
+    path = write_config(tmp_path, "[disk]\nwarnign_threshold = 70\n")
+    with pytest.raises(ConfigError, match=re.escape(str(path))):
+        load_config(path)
+
+
+def test_section_keys_match_the_config_dataclasses() -> None:
+    """Adding a config field without adding its key to _SECTION_KEYS fails here."""
+    classes = {
+        "disk": DiskConfig,
+        "encryption": EncryptionConfig,
+        "security": SecurityConfig,
+        "process": ProcessConfig,
+        "logging": LoggingConfig,
+    }
+    expected = {name: frozenset(f.name for f in fields(cls)) for name, cls in classes.items()}
+    assert dict(config_module._SECTION_KEYS) == expected  # noqa: SLF001
+
+
+def test_apply_document_only_reads_declared_section_keys() -> None:
+    """Every key _apply_document reads must be declared, or startup would reject it."""
+    source = (Path(config_module.__file__)).read_text(encoding="utf-8")
+    tree = ast.parse(source)
+    applies = next(
+        node
+        for node in tree.body
+        if isinstance(node, ast.FunctionDef) and node.name == "_apply_document"
+    )
+    read: set[str] = set()
+    for node in ast.walk(applies):
+        if (
+            isinstance(node, ast.Call)
+            and isinstance(node.func, ast.Attribute)
+            and node.func.attr == "get"
+            and node.args
+            and isinstance(node.args[0], ast.Constant)
+            and isinstance(node.args[0].value, str)
+        ):
+            read.add(node.args[0].value)
+    declared = set().union(*config_module._SECTION_KEYS.values())  # noqa: SLF001
+    assert read == declared
 
 
 @pytest.mark.parametrize(

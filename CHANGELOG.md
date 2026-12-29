@@ -14,6 +14,17 @@ may still change between minor versions.
   OS-tool output under any key other than `raw_output`. Without `--verbose` the
   `raw_output` key is absent, not `null` (README now says so).
 
+### Fixed
+
+* Unknown-key and unknown-section configuration errors now name the offending
+  config file, matching the other configuration errors.
+* `security.protection_processes` is de-duplicated after normalisation
+  (`MsMpEng` and `msmpeng.exe` are one entry), and the blank-entry error names
+  the offending value and covers `.exe`-only entries.
+* Tests in `tests/test_config.py` assert `_SECTION_KEYS` matches the config
+  dataclasses and that `_apply_document` reads no undeclared key, so a setting
+  cannot silently become rejected at startup.
+
 ## [0.1.0] — 2026-12-28
 
 First production-readiness pass. The tool is now **scan-only**: previous
