@@ -7,6 +7,7 @@ contract: one JSON object per invocation with a stable key set.
 from __future__ import annotations
 
 import json
+from collections.abc import Mapping
 from typing import Any
 
 from rich.console import Console
@@ -84,7 +85,7 @@ def _format_value(value: Any) -> str:
 
 
 def _without_raw_output(value: Any) -> Any:
-    if isinstance(value, dict):
+    if isinstance(value, Mapping):
         return {
             key: _without_raw_output(item) for key, item in value.items() if key != "raw_output"
         }

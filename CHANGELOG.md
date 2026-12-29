@@ -4,6 +4,16 @@ All notable changes to this project are documented here. This project follows
 [Semantic Versioning](https://semver.org/); it is pre-1.0, so the CLI contract
 may still change between minor versions.
 
+## [Unreleased]
+
+### Changed
+
+* Raw-output stripping in the renderer now covers any `Mapping`, not only
+  `dict`, so a non-dict mapping cannot smuggle `raw_output` through to JSON. A
+  static guard in `tests/test_source_hygiene.py` keeps scanners from storing raw
+  OS-tool output under any key other than `raw_output`. Without `--verbose` the
+  `raw_output` key is absent, not `null` (README now says so).
+
 ## [0.1.0] — 2026-12-28
 
 First production-readiness pass. The tool is now **scan-only**: previous

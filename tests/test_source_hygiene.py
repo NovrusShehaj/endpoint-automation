@@ -82,6 +82,33 @@ def test_remediation_modules_have_no_delete_calls() -> None:
         assert forbidden not in text, f"remediation must not call {forbidden}"
 
 
+def _dict_keys_and_keywords(path: Path) -> list[tuple[int, str]]:
+    tree = ast.parse(path.read_text(encoding="utf-8"))
+    found: list[tuple[int, str]] = []
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Dict):
+            for key in node.keys:
+                if isinstance(key, ast.Constant) and isinstance(key.value, str):
+                    found.append((key.lineno, key.value))
+        elif isinstance(node, ast.Call):
+            for keyword in node.keywords:
+                if keyword.arg is not None:
+                    found.append((keyword.lineno, keyword.arg))
+    return found
+
+
+def test_scanners_store_raw_output_only_under_raw_output() -> None:
+    """The renderer strips the key ``raw_output``; any other raw key would leak."""
+    for path in (PACKAGE_ROOT / "scanner").rglob("*.py"):
+        for lineno, name in _dict_keys_and_keywords(path):
+            lowered = name.lower()
+            if lowered.endswith("output") or lowered in {"stdout", "stderr", "raw"}:
+                assert lowered == "raw_output", (
+                    f"{path.name}:{lineno} uses key {name!r}; OS-tool output must be "
+                    "stored under 'raw_output' so the renderer can strip it"
+                )
+
+
 def test_package_is_a_real_package_not_a_namespace() -> None:
     for directory in (PACKAGE_ROOT, *(p for p in PACKAGE_ROOT.iterdir() if p.is_dir())):
         if directory.name == "__pycache__":
