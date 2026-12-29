@@ -8,6 +8,14 @@ import pytest
 from endpointctl import privileges
 
 
+class _UnavailableWindll:
+    """Stand-in for ``ctypes.windll`` whose ``shell32`` access always raises."""
+
+    @property
+    def shell32(self) -> object:
+        raise AttributeError("windll is unavailable")
+
+
 def test_posix_root_is_elevated(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(privileges.platform, "system", lambda: "Linux")
     monkeypatch.setattr(os, "geteuid", lambda: 0, raising=False)
@@ -37,12 +45,6 @@ def test_windows_uses_the_shell32_api(monkeypatch: pytest.MonkeyPatch) -> None:
 
 def test_windows_never_falls_back_to_geteuid(monkeypatch: pytest.MonkeyPatch) -> None:
     """The old code skipped the check on Windows; an unavailable API must fail closed."""
-
-    class _UnavailableWindll:
-        @property
-        def shell32(self) -> object:
-            raise AttributeError("windll is unavailable")
-
     monkeypatch.setattr(privileges.platform, "system", lambda: "Windows")
     monkeypatch.setattr(os, "geteuid", lambda: 0, raising=False)
     monkeypatch.setattr(ctypes, "windll", _UnavailableWindll(), raising=False)
