@@ -52,17 +52,21 @@ def test_os_error_is_surfaced(monkeypatch: pytest.MonkeyPatch) -> None:
 def test_never_uses_a_shell(monkeypatch: pytest.MonkeyPatch) -> None:
     captured: dict[str, object] = {}
 
-    def fake_run(argv: object, **kwargs: object) -> subprocess.CompletedProcess[str]:
+    def fake_run(
+        argv: list[str] | tuple[str, ...], **kwargs: object
+    ) -> subprocess.CompletedProcess[bytes]:
         captured["argv"] = argv
         captured.update(kwargs)
-        return subprocess.CompletedProcess(args=list(argv), returncode=0, stdout="", stderr="")
+        return subprocess.CompletedProcess(args=list(argv), returncode=0, stdout=b"", stderr=b"")
 
     monkeypatch.setattr(subprocess, "run", fake_run)
     run_os_tool(["tool", "--flag"], timeout=7)
     assert captured["shell"] is False
     assert captured["timeout"] == 7
     assert captured["check"] is False
-    assert captured["errors"] == "strict"
+    assert captured["text"] is False
+    assert "errors" not in captured
+    assert "encoding" not in captured
     assert captured["argv"] == ("tool", "--flag")
 
 
@@ -72,25 +76,67 @@ def test_programming_errors_raise(argv: list[str], timeout: float) -> None:
         run_os_tool(argv, timeout=timeout)
 
 
-def test_native_tool_non_ascii_output_never_crashes_text_decoding() -> None:
+@pytest.mark.parametrize(
+    ("encoding", "expected_failure"),
+    [
+        ("utf-8", "decode_error"),
+        ("cp1252", "decode_error"),
+        ("latin-1", None),
+    ],
+)
+def test_native_tool_non_ascii_output_never_crashes_text_decoding(
+    monkeypatch: pytest.MonkeyPatch,
+    encoding: str,
+    expected_failure: str | None,
+) -> None:
+    # Force the formerly failing Windows code page on every platform without
+    # changing the actual terminal or machine locale.
+    monkeypatch.setattr("endpointctl.process._output_encoding", lambda: encoding)
     result = run_os_tool(
         [sys.executable, "-c", "import sys; sys.stdout.buffer.write(b'status\\xff\\x81')"],
         timeout=30,
     )
-    # Some Windows code pages can decode these bytes; UTF-8 cannot.
-    if result.ok:
-        assert result.stdout.startswith("status")
+    assert result.failure == expected_failure
+    if expected_failure is None:
+        assert result.ok
+        assert result.stdout == "statusÿ\x81"
     else:
-        assert result.failure == "decode_error"
-        assert result.stdout == ""
+        assert not result.ok
+        assert result.stdout == result.stderr == ""
+        assert result.returncode is None
 
 
-def test_undecodable_tool_output_is_structured_failure(monkeypatch: pytest.MonkeyPatch) -> None:
-    def fake_run(*_args: object, **_kwargs: object) -> None:
-        raise UnicodeDecodeError("utf-8", b"\xff", 0, 1, "invalid start byte")
+@pytest.mark.parametrize(("stdout", "stderr"), [(b"\xff", b"valid"), (b"valid", b"\xff")])
+def test_undecodable_tool_output_is_structured_failure(
+    monkeypatch: pytest.MonkeyPatch,
+    stdout: bytes,
+    stderr: bytes,
+) -> None:
+    def fake_run(*_args: object, **_kwargs: object) -> subprocess.CompletedProcess[bytes]:
+        return subprocess.CompletedProcess(["tool"], 0, stdout=stdout, stderr=stderr)
 
     monkeypatch.setattr(subprocess, "run", fake_run)
+    monkeypatch.setattr("endpointctl.process._output_encoding", lambda: "utf-8")
     result = run_os_tool(["tool"], timeout=1)
     assert result.failure == "decode_error"
-    assert result.stdout == ""
+    assert result.stdout == result.stderr == ""
+    assert result.returncode is None
     assert not result.ok
+
+
+def test_decoded_streams_preserve_non_ascii_and_normalize_native_newlines(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr("endpointctl.process._output_encoding", lambda: "cp1252")
+    result = run_os_tool(
+        [
+            sys.executable,
+            "-c",
+            "import sys; sys.stdout.buffer.write(b'caf\\xe9\\r\\nline\\r'); "
+            "sys.stderr.buffer.write(b'avertissement\\r\\n')",
+        ],
+        timeout=30,
+    )
+    assert result.ok
+    assert result.stdout == "café\nline\n"
+    assert result.stderr == "avertissement\n"
