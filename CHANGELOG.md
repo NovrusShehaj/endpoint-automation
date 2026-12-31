@@ -8,6 +8,10 @@ may still change between minor versions.
 
 ### Changed
 
+* Windows `disk_encryption` is `OK` only when `manage-bde` reports protection on,
+  a completed conversion (fully or used-space-only encrypted) and 100% encrypted.
+  A volume that is still converting, or paused, is now `WARNING`. Missing, repeated
+  or contradictory fields are `ERROR`. Endpoints that were `OK` can change status.
 * Raw-output stripping in the renderer now covers any `Mapping`, not only
   `dict`, so a non-dict mapping cannot smuggle `raw_output` through to JSON. A
   static guard in `tests/test_source_hygiene.py` keeps scanners from storing raw
@@ -16,6 +20,9 @@ may still change between minor versions.
 
 ### Fixed
 
+* OS-tool output that cannot be decoded with the host locale is now reported as
+  `ERROR` (failure `decode_error`). On Windows it could previously look like a
+  successful run with empty output.
 * Linux `disk_encryption` messages now say `root-filesystem encryption` instead of
   `full-disk encryption`. The scan inspects the root filesystem's device chain and
   cannot see a separate unencrypted data disk, so the message no longer claims more

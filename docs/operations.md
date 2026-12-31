@@ -39,6 +39,9 @@ need encryption coverage enforced.
 | `disk_encryption` `ERROR`: "manage-bde is not available" | Tool missing or not on `PATH` (also happens in a non-admin container) | Run on a real Windows endpoint; confirm `manage-bde` exists |
 | `disk_encryption` `ERROR`: "exited with status N: Access is denied" | `manage-bde -status` needs elevation for that volume | Run the scan elevated, or scope `encryption.windows_volumes` |
 | `disk_encryption` `ERROR`: "no 'Protection Status' field" | Non-English locale or an unexpected tool version | Report the raw output (`--verbose`); do **not** assume encrypted |
+| `disk_encryption` `WARNING`: "BitLocker conversion is incomplete" in the volume detail | Encryption or decryption is still running, or is paused | Let it finish, or resume it with your managed workflow, then scan again |
+| `disk_encryption` `WARNING`: "Protection Off (N reboots left)" in the volume detail | BitLocker is suspended, often for a firmware update | Restart to let protection resume, then scan again |
+| `disk_encryption` `ERROR`: "output could not be decoded using the host locale" | The tool wrote bytes that are not valid in the host code page, for example an accented volume label | Check the volume by hand; do **not** assume encrypted |
 | `disk_encryption` `ERROR`: "lsblk is not available" | util-linux `lsblk` missing from `PATH` | Install util-linux or run on a supported Linux image |
 | `disk_encryption` `ERROR`: "no filesystem mounted at '/'" | Container/overlay root or unreadable `lsblk` output | Run on the real host; raw output (`--verbose`) shows the device tree |
 | `disk_encryption` `ERROR`: "lsblk output is not valid JSON" | Unexpected tool version or wrapper output | Report the raw output (`--verbose`); do **not** assume encrypted |

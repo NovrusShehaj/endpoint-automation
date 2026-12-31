@@ -343,6 +343,10 @@ def test_scan_never_enables_encryption(monkeypatch: pytest.MonkeyPatch, fixture_
         ("Protection On�", "Fully Encrypted", "100.0%", None),
         ("Protection Onfoobar", "Fully Encrypted", "100.0%", None),
         ("Protection Off", "", "", False),
+        ("Protection Off (1 reboots left)", "Fully Encrypted", "100.0%", False),
+        ("Protection Off (15 reboots left)", "Used Space Only Encrypted", "100.0%", False),
+        ("Protection Off (unknown)", "Fully Encrypted", "100.0%", None),
+        ("Protection Offline", "Fully Encrypted", "100.0%", None),
     ],
 )
 def test_bitlocker_requires_complete_consistent_evidence(

@@ -83,7 +83,8 @@ def parse_manage_bde_status(output: str) -> EncryptionState:
         return EncryptionState(None, "no 'Protection Status' field in manage-bde output", fields)
 
     normalised = protection.strip().lower()
-    if normalised == "protection off":
+    # A suspended volume can carry a suffix: "Protection Off (1 reboots left)".
+    if re.fullmatch(r"protection off(?: \(\d+ reboots? left\))?", normalised):
         return EncryptionState(False, protection, fields)
     if normalised != "protection on":
         return EncryptionState(None, f"unrecognised protection status: {protection!r}", fields)
