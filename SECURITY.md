@@ -18,9 +18,9 @@ Report privately with GitHub's private vulnerability reporting:
 
 https://github.com/NovrusShehaj/endpoint-automation/security/advisories/new
 
-If that form is not available, contact the maintainer through GitHub
-([@NovrusShehaj](https://github.com/NovrusShehaj)) without including exploit
-details or host output in a public issue.
+If that form is not available, email
+[Novrus.ShehajCS@gmail.com](mailto:Novrus.ShehajCS@gmail.com). Do not include
+exploit details or host output in a public issue.
 
 Please include:
 

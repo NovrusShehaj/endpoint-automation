@@ -24,20 +24,22 @@ MARKDOWN_FILES = [
     ROOT / "SECURITY.md",
     *DOCS,
 ]
+_ECOSYSTEM_RE = re.compile(r'package-ecosystem:\s*["\']?([a-z0-9-]+)')
+_INTERVAL_RE = re.compile(r'interval:\s*["\']?(\w+)')
 
 
 def test_readme_links_to_the_security_policy() -> None:
     assert "[SECURITY.md](SECURITY.md)" in README.read_text(encoding="utf-8")
-    assert (ROOT / "SECURITY.md").is_file()
 
 
 def test_dependabot_config_covers_python_and_actions() -> None:
     text = (ROOT / ".github" / "dependabot.yml").read_text(encoding="utf-8")
     assert re.search(r"(?m)^version:\s*2\s*$", text)
-    assert 'package-ecosystem: "pip"' in text
-    assert 'package-ecosystem: "uv"' in text
-    assert 'package-ecosystem: "github-actions"' in text
-    assert text.count('interval: "weekly"') == 3
+    ecosystems = set(_ECOSYSTEM_RE.findall(text))
+    assert {"uv", "github-actions"} <= ecosystems
+    intervals = _INTERVAL_RE.findall(text)
+    assert intervals
+    assert all(interval == "weekly" for interval in intervals)
 
 
 def test_readme_documents_the_remediation_gate() -> None:

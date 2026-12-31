@@ -9,7 +9,7 @@ may still change between minor versions.
 ### Added
 
 * `SECURITY.md` private vulnerability reporting policy, and weekly Dependabot
-  updates for `pip`/`uv` and GitHub Actions (`.github/dependabot.yml`).
+  updates for `uv` and GitHub Actions (`.github/dependabot.yml`).
 
 ### Changed
 
