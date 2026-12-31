@@ -2,7 +2,7 @@
 
 Scanners return :class:`ScanResult` objects and never print. Presentation lives
 in :mod:`endpointctl.reporting.render`, so the same result can be rendered as
-Rich text or as JSON for automation.
+Rich text, JSON, or CSV for automation.
 """
 
 from __future__ import annotations

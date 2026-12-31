@@ -1,11 +1,13 @@
 from __future__ import annotations
 
+import csv
+import io
 import json
 
 from rich.console import Console
 
 from endpointctl.models import ScanReport, ScanResult, Status
-from endpointctl.reporting.render import render_json, render_text
+from endpointctl.reporting.render import CSV_COLUMNS, render_csv, render_json, render_text
 
 REPORT = ScanReport(
     (
@@ -90,6 +92,70 @@ def test_text_shows_the_aggregate_status() -> None:
     output = console.export_text()
     assert "Overall status" in output
     assert "WARNING" in output
+
+
+def test_csv_is_one_row_per_result_with_documented_columns() -> None:
+    text = render_csv(REPORT)
+    header = next(csv.reader(io.StringIO(text)))
+    rows = list(csv.DictReader(io.StringIO(text)))
+    assert header == list(CSV_COLUMNS)
+    assert len(rows) == 1
+    row = rows[0]
+    assert list(row) == list(CSV_COLUMNS)
+    assert row["name"] == "disk_encryption"
+    assert row["status"] == "WARNING"
+    assert row["message"] == "not active"
+    assert row["error"] == ""
+    data = json.loads(row["data"])
+    assert data["encrypted"] is False
+    assert data["volumes"][0]["volume"] == "C:"
+
+
+def test_csv_writes_one_row_for_each_result() -> None:
+    report = ScanReport(
+        (
+            ScanResult(name="os_info", status=Status.OK, message="ok"),
+            ScanResult(name="disk_usage", status=Status.WARNING, message="full"),
+        )
+    )
+    rows = list(csv.DictReader(io.StringIO(render_csv(report))))
+    assert [row["name"] for row in rows] == ["os_info", "disk_usage"]
+    assert [row["status"] for row in rows] == ["OK", "WARNING"]
+
+
+def test_csv_hides_raw_output_unless_verbose() -> None:
+    text = render_csv(REPORT)
+    assert "SECRET-LOOKING TOOL OUTPUT" not in text
+    assert "NESTED SECRET TOOL OUTPUT" not in text
+    data = json.loads(next(csv.DictReader(io.StringIO(text)))["data"])
+    assert "raw_output" not in data
+    assert "raw_output" not in data["volumes"][0]
+
+
+def test_csv_includes_raw_output_when_verbose() -> None:
+    text = render_csv(REPORT, verbose=True)
+    assert "SECRET-LOOKING TOOL OUTPUT" in text
+    assert "NESTED SECRET TOOL OUTPUT" in text
+    data = json.loads(next(csv.DictReader(io.StringIO(text)))["data"])
+    assert data["raw_output"] == "SECRET-LOOKING TOOL OUTPUT"
+    assert data["volumes"][0]["raw_output"] == "NESTED SECRET TOOL OUTPUT"
+
+
+def test_csv_quotes_commas_and_newlines_in_fields() -> None:
+    report = ScanReport(
+        (
+            ScanResult(
+                name="disk_usage",
+                status=Status.WARNING,
+                message="high, really\nhigh",
+                data={"path": "/"},
+                error='needed "more" space',
+            ),
+        )
+    )
+    rows = list(csv.DictReader(io.StringIO(render_csv(report))))
+    assert rows[0]["message"] == "high, really\nhigh"
+    assert rows[0]["error"] == 'needed "more" space'
 
 
 def test_errors_are_rendered() -> None:

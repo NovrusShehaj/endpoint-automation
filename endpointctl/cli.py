@@ -4,6 +4,7 @@ Operational contract:
 
 * a subcommand is required; a bare invocation prints help and exits non-zero
 * ``--json`` prints exactly one JSON object for automation
+* ``--csv`` prints one CSV row per result (same keys as the JSON results)
 * findings affect the exit code (see :class:`~endpointctl.models.ExitCode`)
 * every command invocation writes one structured audit record, including
   usage and configuration failures
@@ -38,7 +39,7 @@ from endpointctl.config import (
 )
 from endpointctl.models import ExitCode, ScanReport, ScanResult, Status
 from endpointctl.reporting.logger import audit, configure_logging, invocation_context
-from endpointctl.reporting.render import render_json, render_text
+from endpointctl.reporting.render import render_csv, render_json, render_text
 from endpointctl.scanner import SCAN_TARGETS, run_scan
 
 __all__ = ["build_parser", "main", "run"]
@@ -51,6 +52,7 @@ _EARLY_VALUE_OPTIONS: dict[str, str] = {
 }
 _EARLY_FLAG_OPTIONS: dict[str, str] = {
     "--json": "json",
+    "--csv": "csv",
     "--verbose": "verbose",
     "--quiet": "quiet",
     "--no-log": "no_log",
@@ -77,11 +79,18 @@ def _common_options() -> _Parser:
     was given before the subcommand; :func:`_apply_defaults` fills the gaps.
     """
     common = _Parser(add_help=False)
-    common.add_argument(
+    output = common.add_mutually_exclusive_group()
+    output.add_argument(
         "--json",
         action="store_true",
         default=argparse.SUPPRESS,
         help="emit one JSON object on stdout",
+    )
+    output.add_argument(
+        "--csv",
+        action="store_true",
+        default=argparse.SUPPRESS,
+        help="emit one CSV row per result on stdout",
     )
     common.add_argument(
         "--verbose",
@@ -118,6 +127,7 @@ def _common_options() -> _Parser:
 
 _OPTION_DEFAULTS: dict[str, Any] = {
     "json": False,
+    "csv": False,
     "verbose": False,
     "quiet": False,
     "config": None,
@@ -190,6 +200,10 @@ def main(argv: Sequence[str] | None = None) -> int:
 
     try:
         args = _apply_defaults(parser.parse_args(raw_argv))
+        # Mutually exclusive groups do not span the parent parser and the
+        # subparser copy of the same flags (``--json scan os --csv``).
+        if args.json and args.csv:
+            raise UsageError("argument --csv: not allowed with argument --json")
     except UsageError as exc:
         parser.print_usage(sys.stderr)
         print(f"{parser.prog}: error: {exc}", file=sys.stderr)
@@ -421,5 +435,8 @@ def _handle_remediate(
 def _emit(report: ScanReport, args: argparse.Namespace, console: Console) -> None:
     if args.json:
         print(render_json(report, verbose=args.verbose))
+        return
+    if args.csv:
+        print(render_csv(report, verbose=args.verbose), end="")
         return
     render_text(report, console, verbose=args.verbose)

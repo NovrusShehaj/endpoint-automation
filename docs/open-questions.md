@@ -51,7 +51,7 @@ status (exit code 3). No failed child is hidden.
 | Item | Why deferred |
 |---|---|
 | Hardware validation on Windows, macOS and Linux LUKS | CI covers the parsers with recorded fixtures; running on real endpoints/VM images requires dedicated hardware and remains deferred. |
-| CSV export, `CRITICAL` severity | `--json` already covers automation; more severity levels need a consumer first. |
+| `CRITICAL` severity | `--json` and `--csv` cover automation; more severity levels need a consumer first. |
 | REST API / Web UI / ITSM integration | Would multiply the surface before the scan contract has proven itself, and adds authentication and secret storage. |
 | Health/metrics endpoints | This is a one-shot CLI, not a daemon. |
 | Signed releases, internal package feed | Needed for a mature fleet rollout, not for the first internal use. |

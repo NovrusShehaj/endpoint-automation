@@ -10,6 +10,10 @@ may still change between minor versions.
 
 * `SECURITY.md` private vulnerability reporting policy, and weekly Dependabot
   updates for `uv` and GitHub Actions (`.github/dependabot.yml`).
+* `--csv` writes one row per scan result on stdout. Columns are `name`,
+  `status`, `message`, `error`, `data` (the JSON result key set). `data` is
+  compact JSON; `raw_output` is omitted unless `--verbose` is given, matching
+  `--json`. `--json` and `--csv` are mutually exclusive.
 
 ### Changed
 

@@ -94,8 +94,9 @@ Global options work before or after the subcommand:
 | Option | Effect |
 |---|---|
 | `--json` | Print exactly one JSON object on stdout (the automation contract) |
+| `--csv` | Print one CSV row per result on stdout (same result keys as JSON) |
 | `--verbose` | Include raw OS-tool output in the report and log diagnostics to stderr |
-| `--quiet` | Suppress human-readable output (JSON still prints when `--json` is given) |
+| `--quiet` | Suppress human-readable output (JSON and CSV still print when those flags are given) |
 | `--config PATH` | Use a specific `endpointctl.toml` |
 | `--log-file PATH` | Write the audit record somewhere other than the default |
 | `--no-log` | Do not write an audit record for this invocation |
@@ -143,12 +144,33 @@ endpointctl --json scan all
 Every result has the same five keys. `status` is one of `OK`, `INFO`,
 `UNSUPPORTED`, `WARNING`, `ERROR`. The top-level `status` is the worst result in
 the report. Raw OS-tool output (`raw_output` fields anywhere in `data`) is
-omitted from both JSON and human-readable output unless `--verbose` is given;
-without `--verbose` the key is absent, not `null`.
+omitted from JSON, CSV, and human-readable output unless `--verbose` is given;
+without `--verbose` the key is absent, not `null`. `--json` and `--csv` cannot
+be combined.
+
+### CSV contract
+
+```bash
+endpointctl --csv scan all
+```
+
+One header row plus one data row per result. Columns match the JSON result
+keys, in this order:
+
+| Column | Contents |
+|---|---|
+| `name` | Result name |
+| `status` | `OK` / `INFO` / `UNSUPPORTED` / `WARNING` / `ERROR` |
+| `message` | Human-readable finding |
+| `error` | Error string, or empty when JSON would use `null` |
+| `data` | Compact JSON object of machine-readable detail |
+
+`data` is a JSON object in a single CSV field so nested values stay parseable.
+Fields that contain commas, quotes, or newlines are RFC 4180-quoted.
 
 Scheduling belongs to the platform, not to this tool — call
-`endpointctl scan all --json` from systemd timers, Task Scheduler, Intune or
-Jamf.
+`endpointctl scan all --json` (or `--csv`) from systemd timers, Task Scheduler,
+Intune or Jamf.
 
 ---
 
@@ -236,7 +258,7 @@ endpoint-automation/
 │   ├── process.py           # the only subprocess call site; always timed out
 │   ├── reporting/
 │   │   ├── logger.py        # rotating JSON-lines audit log (no import side effects)
-│   │   └── render.py        # Rich and JSON renderers
+│   │   └── render.py        # Rich, JSON and CSV renderers
 │   ├── scanner/             # read-only checks; return data, never print
 │   │   ├── __init__.py      # scanner registry used by the CLI
 │   │   ├── os_info.py
@@ -282,7 +304,7 @@ Deliberately out of scope until the scan contract has proven itself in
 production:
 
 * Enabling full-disk encryption, or any destructive remediation
-* CSV export and a richer severity model
+* A richer severity model (`CRITICAL`)
 * REST API / Web UI, ITSM integrations, an in-process scheduler
 * Signed releases and an internal package feed
 

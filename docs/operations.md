@@ -13,6 +13,7 @@ report, and writes one audit line.
 
 ```bash
 endpointctl --json scan all
+# or: endpointctl --csv scan all
 ```
 
 Schedule it with the platform you already run (systemd timer, Task Scheduler,

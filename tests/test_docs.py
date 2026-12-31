@@ -12,6 +12,7 @@ from endpointctl import __version__
 from endpointctl.cli import REMEDIATION_TARGETS
 from endpointctl.config import REMEDIATION_ENV_VAR, load_config
 from endpointctl.models import ExitCode
+from endpointctl.reporting.render import CSV_COLUMNS
 from endpointctl.scanner import SCAN_TARGETS
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -56,6 +57,13 @@ def test_readme_documents_every_exit_code() -> None:
     text = README.read_text(encoding="utf-8")
     for code in ExitCode:
         assert f"| `{int(code)}` |" in text, f"README does not document exit code {int(code)}"
+
+
+def test_readme_documents_csv_columns() -> None:
+    text = README.read_text(encoding="utf-8")
+    assert "| `--csv` |" in text
+    for column in CSV_COLUMNS:
+        assert f"`{column}`" in text, f"README does not document CSV column {column}"
 
 
 def test_readme_version_matches_the_package() -> None:
