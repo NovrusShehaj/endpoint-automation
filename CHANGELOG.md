@@ -6,6 +6,11 @@ may still change between minor versions.
 
 ## [Unreleased]
 
+### Added
+
+* `SECURITY.md` private vulnerability reporting policy, and weekly Dependabot
+  updates for `pip`/`uv` and GitHub Actions (`.github/dependabot.yml`).
+
 ### Changed
 
 * Raw-output stripping in the renderer now covers any `Mapping`, not only

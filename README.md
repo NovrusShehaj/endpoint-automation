@@ -21,6 +21,7 @@ missing feature — see [Safety](#safety) and
 | Python | 3.11 – 3.14 (`requires-python = ">=3.11,<3.15"`) |
 | Tested | Linux on hardware/CI. Windows, macOS and Linux LUKS parsing is covered by recorded output fixtures, **not** by hardware testing. |
 | License | [MIT](LICENSE) |
+| Security | Private reports: [SECURITY.md](SECURITY.md) |
 
 ### Support matrix
 
@@ -205,6 +206,9 @@ silently clamped.
   Full-disk-encryption tool output is never written to it.
 
 Re-enabling any apply path is a new production review, not a toggle.
+
+To report a vulnerability in this tool, see [SECURITY.md](SECURITY.md).
+Do not open a public issue.
 
 ---
 
