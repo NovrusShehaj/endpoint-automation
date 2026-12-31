@@ -62,6 +62,7 @@ def test_never_uses_a_shell(monkeypatch: pytest.MonkeyPatch) -> None:
     assert captured["shell"] is False
     assert captured["timeout"] == 7
     assert captured["check"] is False
+    assert captured["errors"] == "strict"
     assert captured["argv"] == ("tool", "--flag")
 
 
@@ -69,3 +70,27 @@ def test_never_uses_a_shell(monkeypatch: pytest.MonkeyPatch) -> None:
 def test_programming_errors_raise(argv: list[str], timeout: float) -> None:
     with pytest.raises(ValueError):
         run_os_tool(argv, timeout=timeout)
+
+
+def test_native_tool_non_ascii_output_never_crashes_text_decoding() -> None:
+    result = run_os_tool(
+        [sys.executable, "-c", "import sys; sys.stdout.buffer.write(b'status\\xff\\x81')"],
+        timeout=30,
+    )
+    # Some Windows code pages can decode these bytes; UTF-8 cannot.
+    if result.ok:
+        assert result.stdout.startswith("status")
+    else:
+        assert result.failure == "decode_error"
+        assert result.stdout == ""
+
+
+def test_undecodable_tool_output_is_structured_failure(monkeypatch: pytest.MonkeyPatch) -> None:
+    def fake_run(*_args: object, **_kwargs: object) -> None:
+        raise UnicodeDecodeError("utf-8", b"\xff", 0, 1, "invalid start byte")
+
+    monkeypatch.setattr(subprocess, "run", fake_run)
+    result = run_os_tool(["tool"], timeout=1)
+    assert result.failure == "decode_error"
+    assert result.stdout == ""
+    assert not result.ok

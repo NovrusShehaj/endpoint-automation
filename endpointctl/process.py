@@ -62,6 +62,9 @@ def run_os_tool(argv: Sequence[str], timeout: float) -> ToolResult:
             command,
             capture_output=True,
             text=True,
+            # Console/native tool bytes can use a different code page. Do not
+            # silently substitute characters in security-critical status data.
+            errors="strict",
             timeout=timeout,
             check=False,
             shell=False,
@@ -72,6 +75,8 @@ def run_os_tool(argv: Sequence[str], timeout: float) -> ToolResult:
         return ToolResult(command, None, "", "", "os_error", str(exc))
     except subprocess.TimeoutExpired as exc:
         return ToolResult(command, None, "", "", "timeout", f"timed out after {timeout:g}s: {exc}")
+    except UnicodeDecodeError as exc:
+        return ToolResult(command, None, "", "", "decode_error", exc.reason)
     except OSError as exc:
         return ToolResult(command, None, "", "", "os_error", str(exc))
 
