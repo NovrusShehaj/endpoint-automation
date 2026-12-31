@@ -165,8 +165,16 @@ keys, in this order:
 | `error` | Error string, or empty when JSON would use `null` |
 | `data` | Compact JSON object of machine-readable detail |
 
-`data` is a JSON object in a single CSV field so nested values stay parseable.
-Fields that contain commas, quotes, or newlines are RFC 4180-quoted.
+The JSON envelope (`tool`, `version`, aggregate `status`) is not in the CSV.
+Gate on the process exit code, or use `--json` when you need the envelope.
+
+`data` is compact JSON (`separators=(",", ":")`, keys sorted) in a single CSV
+field so nested values stay parseable. Fields that contain commas, quotes, or
+newlines are quoted. Rows use LF; Windows text-mode stdout may emit CRLF.
+
+Values that Excel / Sheets would treat as formulas (`=`, `+`, `-`, `@`, tab,
+or CR at the start of a cell) are prefixed with `'` (OWASP CSV Injection).
+`--json` is the automation contract that does not apply that transform.
 
 Scheduling belongs to the platform, not to this tool — call
 `endpointctl scan all --json` (or `--csv`) from systemd timers, Task Scheduler,

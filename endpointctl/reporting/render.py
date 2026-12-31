@@ -25,6 +25,10 @@ __all__ = ["CSV_COLUMNS", "render_csv", "render_json", "render_text", "report_pa
 #: Header / field order for ``--csv``. Matches the JSON result key set.
 CSV_COLUMNS: tuple[str, ...] = ("name", "status", "message", "error", "data")
 
+#: Spreadsheet formula prefixes (OWASP CSV Injection). A leading apostrophe
+#: stops Excel / Sheets from executing host-derived ``message`` / ``error`` text.
+_FORMULA_PREFIXES: tuple[str, ...] = ("=", "+", "-", "@", "\t", "\r")
+
 _STATUS_STYLES: dict[Status, str] = {
     Status.OK: "bold green",
     Status.INFO: "bold cyan",
@@ -55,9 +59,14 @@ def render_json(report: ScanReport, *, verbose: bool = False) -> str:
 def render_csv(report: ScanReport, *, verbose: bool = False) -> str:
     """One CSV document: a header plus one row per result.
 
-    Columns are :data:`CSV_COLUMNS`. ``data`` is compact JSON so nested fields
-    stay machine-readable. A JSON ``error`` of ``null`` becomes an empty field.
-    ``raw_output`` is stripped at every depth unless ``verbose`` is set.
+    Columns are :data:`CSV_COLUMNS`. ``data`` is compact, key-sorted JSON so
+    nested fields stay machine-readable and rows are diff-stable. A JSON
+    ``error`` of ``null`` becomes an empty field. ``raw_output`` is stripped at
+    every depth unless ``verbose`` is set.
+
+    Cells that would be spreadsheet formulas are prefixed with ``'`` (OWASP
+    CSV Injection). The aggregate report status is not a column; callers gate
+    on the process exit code, or use ``--json`` for the envelope.
     """
     payload = report_payload(report, verbose=verbose)
     buffer = io.StringIO()
@@ -66,11 +75,18 @@ def render_csv(report: ScanReport, *, verbose: bool = False) -> str:
     for result in payload["results"]:
         writer.writerow(
             {
-                "name": result["name"],
-                "status": result["status"],
-                "message": result["message"],
-                "error": "" if result["error"] is None else result["error"],
-                "data": json.dumps(result["data"], default=str),
+                "name": _csv_cell(result["name"]),
+                "status": _csv_cell(result["status"]),
+                "message": _csv_cell(result["message"]),
+                "error": _csv_cell("" if result["error"] is None else result["error"]),
+                "data": _csv_cell(
+                    json.dumps(
+                        result["data"],
+                        default=str,
+                        separators=(",", ":"),
+                        sort_keys=True,
+                    )
+                ),
             }
         )
     return buffer.getvalue()
@@ -112,6 +128,12 @@ def _format_value(value: Any) -> str:
     if value is None:
         return "unknown"
     return str(value)
+
+
+def _csv_cell(value: str) -> str:
+    if value.startswith(_FORMULA_PREFIXES):
+        return f"'{value}"
+    return value
 
 
 def _without_raw_output(value: Any) -> Any:

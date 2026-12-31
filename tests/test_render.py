@@ -141,6 +141,42 @@ def test_csv_includes_raw_output_when_verbose() -> None:
     assert data["volumes"][0]["raw_output"] == "NESTED SECRET TOOL OUTPUT"
 
 
+def test_csv_empty_report_is_header_only() -> None:
+    text = render_csv(ScanReport(()))
+    assert text == "name,status,message,error,data\n"
+    assert list(csv.DictReader(io.StringIO(text))) == []
+
+
+def test_csv_data_is_compact_sorted_json() -> None:
+    data_field = next(csv.DictReader(io.StringIO(render_csv(REPORT))))["data"]
+    parsed = json.loads(data_field)
+    assert data_field == json.dumps(parsed, separators=(",", ":"), sort_keys=True, default=str)
+    assert ": " not in data_field
+    assert ", " not in data_field
+
+
+def test_csv_neutralizes_spreadsheet_formulas() -> None:
+    report = ScanReport(
+        (
+            ScanResult(
+                name="disk_usage",
+                status=Status.WARNING,
+                message="=1+1",
+                data={"note": "+cmd", "path": "/"},
+                error="@SUM(A1)",
+            ),
+        )
+    )
+    text = render_csv(report)
+    row = next(csv.DictReader(io.StringIO(text)))
+    assert row["message"] == "'=1+1"
+    assert row["error"] == "'@SUM(A1)"
+    assert not any(line.lstrip().startswith(("=", "+", "-", "@")) for line in text.splitlines()[1:])
+    nested = json.loads(row["data"])
+    assert nested["note"] == "+cmd"
+    assert nested["path"] == "/"
+
+
 def test_csv_quotes_commas_and_newlines_in_fields() -> None:
     report = ScanReport(
         (

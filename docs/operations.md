@@ -16,6 +16,13 @@ endpointctl --json scan all
 # or: endpointctl --csv scan all
 ```
 
+`--json` is the automation contract (envelope includes aggregate `status`).
+`--csv` is one row per result and has no report-level status column: gate on
+the exit code. Cells that would be spreadsheet formulas are prefixed with `'`
+so Excel / Sheets do not execute host-derived text; use `--json` for SIEM
+ingest that needs the raw strings. CSV rows use LF; Windows text-mode stdout
+may emit CRLF.
+
 Schedule it with the platform you already run (systemd timer, Task Scheduler,
 Intune, Jamf). Do not build a scheduler around it and do not run it in a tight
 loop — `scan security` enumerates every process on the host.
