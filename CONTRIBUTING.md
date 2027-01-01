@@ -46,5 +46,6 @@ accordingly.
 
 ## Changing behaviour that operators depend on
 
-Exit codes, the `--json` key set and configuration keys are a contract. Update
-`README.md`, `docs/operations.md` and `CHANGELOG.md` in the same pull request.
+Exit codes, the `--json` key set, the `--csv` columns and configuration keys
+are a contract. Update `README.md`, `docs/operations.md` and `CHANGELOG.md` in
+the same pull request.

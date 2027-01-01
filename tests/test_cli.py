@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+import csv
+import io
 import json
 from pathlib import Path
 
@@ -120,6 +122,64 @@ def test_quiet_suppresses_human_output(stub_scanners, capsys) -> None:
     stub_scanners(Status.OK)
     main(["--quiet", "scan", "disk", "--no-log"])
     assert capsys.readouterr().out == ""
+
+
+def test_csv_output_is_one_row_per_result(stub_scanners, capsys) -> None:
+    stub_scanners(Status.OK)
+    assert main(["--csv", "scan", "all", "--no-log"]) == ExitCode.OK
+    rows = list(csv.DictReader(io.StringIO(capsys.readouterr().out)))
+    assert [row["name"] for row in rows] == ["os", "disk", "encryption", "security"]
+    assert list(rows[0]) == ["name", "status", "message", "error", "data"]
+    data = json.loads(rows[0]["data"])
+    assert data["key"] == "os"
+
+
+def test_csv_after_subcommand_works(stub_scanners, capsys) -> None:
+    stub_scanners(Status.OK)
+    assert main(["scan", "disk", "--csv", "--no-log"]) == ExitCode.OK
+    rows = list(csv.DictReader(io.StringIO(capsys.readouterr().out)))
+    assert len(rows) == 1
+    assert rows[0]["name"] == "disk"
+
+
+def test_json_and_csv_are_mutually_exclusive(capsys) -> None:
+    assert main(["--json", "--csv", "scan", "disk", "--no-log"]) == ExitCode.USAGE
+    assert "not allowed" in capsys.readouterr().err
+
+
+def test_json_and_csv_conflict_across_subcommand(stub_scanners, capsys) -> None:
+    stub_scanners(Status.OK)
+    assert main(["--json", "scan", "disk", "--csv", "--no-log"]) == ExitCode.USAGE
+    assert "not allowed" in capsys.readouterr().err
+
+
+def test_quiet_still_prints_csv(stub_scanners, capsys) -> None:
+    stub_scanners(Status.OK)
+    main(["--quiet", "--csv", "scan", "disk", "--no-log"])
+    out = capsys.readouterr().out
+    assert out.startswith("name,status,message,error,data")
+    assert "disk" in out
+
+
+def test_cli_csv_gates_raw_output_behind_verbose(monkeypatch: pytest.MonkeyPatch, capsys) -> None:
+    monkeypatch.setitem(
+        SCANNERS,
+        "encryption",
+        lambda config: ScanResult(
+            name="disk_encryption",
+            status=Status.OK,
+            data={"volumes": [{"volume": "C:", "raw_output": "Tool Secret Output"}]},
+        ),
+    )
+    assert main(["--csv", "scan", "encryption", "--no-log"]) == ExitCode.OK
+    hidden = capsys.readouterr().out
+    assert "Tool Secret Output" not in hidden
+    row = next(csv.DictReader(io.StringIO(hidden)))
+    assert "raw_output" not in json.loads(row["data"])["volumes"][0]
+
+    assert main(["--csv", "--verbose", "scan", "encryption", "--no-log"]) == ExitCode.OK
+    shown = capsys.readouterr().out
+    assert "Tool Secret Output" in shown
 
 
 def test_cli_json_gates_raw_output_behind_verbose(monkeypatch: pytest.MonkeyPatch, capsys) -> None:

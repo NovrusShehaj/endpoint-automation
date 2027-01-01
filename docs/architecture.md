@@ -15,7 +15,7 @@ endpointctl scan all --json
         │     │     └── process.run_os_tool        fixed argv, hard timeout, no shell
         │     └── scanner.security.check_security
         │           └── privileges.elevation       shared with remediation preflight
-        ├── reporting.render            Rich text or JSON
+        ├── reporting.render            Rich text, JSON or CSV
         └── reporting.logger.audit      one JSON line per invocation
 ```
 
@@ -23,8 +23,8 @@ endpointctl scan all --json
 
 1. **Scanners return data, never print.** Every check returns a `ScanResult`
    (`models.py`). Presentation lives only in `reporting/render.py`, so the same
-   result renders as Rich text or JSON without duplicated logic. A test asserts
-   scanners produce no stdout.
+   result renders as Rich text, JSON or CSV without duplicated logic. A test
+   asserts scanners produce no stdout.
 2. **One result schema.** `name`, `status`, `message`, `data`, `error`. The
    aggregate status of a report is the worst result in it, and the exit code is
    derived from that single value.

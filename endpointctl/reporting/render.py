@@ -1,11 +1,14 @@
 """Presentation. Scanners return data; only this module formats it.
 
-``render_text`` is for humans (Rich), ``render_json`` is the automation
-contract: one JSON object per invocation with a stable key set.
+``render_text`` is for humans (Rich). ``render_json`` and ``render_csv`` are
+automation contracts: JSON is one object per invocation; CSV is one row per
+result. Both share the same result key set and the same ``raw_output`` rule.
 """
 
 from __future__ import annotations
 
+import csv
+import io
 import json
 from collections.abc import Mapping
 from typing import Any
@@ -17,7 +20,14 @@ from rich.table import Table
 from endpointctl import __version__
 from endpointctl.models import ScanReport, ScanResult, Status
 
-__all__ = ["render_json", "render_text", "report_payload"]
+__all__ = ["CSV_COLUMNS", "render_csv", "render_json", "render_text", "report_payload"]
+
+#: Header / field order for ``--csv``. Matches the JSON result key set.
+CSV_COLUMNS: tuple[str, ...] = ("name", "status", "message", "error", "data")
+
+#: Spreadsheet formula prefixes (OWASP CSV Injection). A leading apostrophe
+#: stops Excel / Sheets from executing host-derived ``message`` / ``error`` text.
+_FORMULA_PREFIXES: tuple[str, ...] = ("=", "+", "-", "@", "\t", "\r")
 
 _STATUS_STYLES: dict[Status, str] = {
     Status.OK: "bold green",
@@ -44,6 +54,42 @@ def report_payload(report: ScanReport, *, verbose: bool = False) -> dict[str, An
 
 def render_json(report: ScanReport, *, verbose: bool = False) -> str:
     return json.dumps(report_payload(report, verbose=verbose), indent=2, default=str)
+
+
+def render_csv(report: ScanReport, *, verbose: bool = False) -> str:
+    """One CSV document: a header plus one row per result.
+
+    Columns are :data:`CSV_COLUMNS`. ``data`` is compact, key-sorted JSON so
+    nested fields stay machine-readable and rows are diff-stable. A JSON
+    ``error`` of ``null`` becomes an empty field. ``raw_output`` is stripped at
+    every depth unless ``verbose`` is set.
+
+    Cells that would be spreadsheet formulas are prefixed with ``'`` (OWASP
+    CSV Injection). The aggregate report status is not a column; callers gate
+    on the process exit code, or use ``--json`` for the envelope.
+    """
+    payload = report_payload(report, verbose=verbose)
+    buffer = io.StringIO()
+    writer = csv.DictWriter(buffer, fieldnames=CSV_COLUMNS, lineterminator="\n")
+    writer.writeheader()
+    for result in payload["results"]:
+        writer.writerow(
+            {
+                "name": _csv_cell(result["name"]),
+                "status": _csv_cell(result["status"]),
+                "message": _csv_cell(result["message"]),
+                "error": _csv_cell("" if result["error"] is None else result["error"]),
+                "data": _csv_cell(
+                    json.dumps(
+                        result["data"],
+                        default=str,
+                        separators=(",", ":"),
+                        sort_keys=True,
+                    )
+                ),
+            }
+        )
+    return buffer.getvalue()
 
 
 def render_text(report: ScanReport, console: Console, *, verbose: bool = False) -> None:
@@ -82,6 +128,12 @@ def _format_value(value: Any) -> str:
     if value is None:
         return "unknown"
     return str(value)
+
+
+def _csv_cell(value: str) -> str:
+    if value.startswith(_FORMULA_PREFIXES):
+        return f"'{value}"
+    return value
 
 
 def _without_raw_output(value: Any) -> Any:
