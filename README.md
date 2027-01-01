@@ -36,7 +36,11 @@ Encryption parsing assumes the **English** output of `manage-bde` / `fdesetup`;
 Linux uses structured `lsblk --json` output. Unrecognised output is reported as
 `ERROR`, never as "encrypted". Linux inspects the root filesystem's device chain
 only, so its report says `root-filesystem encryption`, not `full-disk`: a separate
-unencrypted data disk is outside what the scan verified.
+unencrypted data disk is outside what the scan verified. On Windows, BitLocker
+is counted as fully protected only if protection is on, conversion is complete
+(fully encrypted or used-space-only encrypted) and the tool reports 100% encrypted.
+An in-progress or paused conversion is a warning; missing, contradictory, or
+repeated state fields or undecodable native-tool output are errors rather than an optimistic pass.
 
 ---
 

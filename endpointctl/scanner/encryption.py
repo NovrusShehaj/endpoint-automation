@@ -17,6 +17,7 @@ import platform
 import re
 from collections.abc import Iterator
 from dataclasses import dataclass, field
+from decimal import Decimal
 from typing import Any
 
 from endpointctl.config import Config, default_config
@@ -57,27 +58,66 @@ class EncryptionState:
 def parse_manage_bde_status(output: str) -> EncryptionState:
     """Parse ``manage-bde -status <volume>`` output for one volume.
 
-    A volume counts as encrypted only when protection is on. ``Protection Off``
-    with ``Fully Encrypted`` (BitLocker suspended) is reported as not encrypted,
-    because the key is no longer protected.
+    A volume counts as encrypted only when protection is on, conversion is
+    complete and the reported percentage is 100. Suspended protection or
+    a known incomplete conversion is non-compliant. Contradictory or missing
+    evidence is unknown, never reported as fully protected.
     """
     fields: dict[str, Any] = {}
+    critical_fields = {"protection_status", "conversion_status", "percentage_encrypted"}
+    repeated: set[str] = set()
     for line in output.splitlines():
         match = _MANAGE_BDE_FIELD.match(line)
         if match:
             key = match.group(1).strip().lower().replace(" ", "_")
+            if key in critical_fields and key in fields:
+                repeated.add(key)
             fields[key] = match.group(2).strip()
 
+    if repeated:
+        return EncryptionState(
+            None, f"repeated BitLocker state fields: {', '.join(sorted(repeated))}", fields
+        )
     protection = fields.get("protection_status")
     if protection is None:
         return EncryptionState(None, "no 'Protection Status' field in manage-bde output", fields)
 
     normalised = protection.strip().lower()
-    if normalised.startswith("protection on"):
-        return EncryptionState(True, protection, fields)
-    if normalised.startswith("protection off"):
+    # A suspended volume can carry a suffix: "Protection Off (1 reboots left)".
+    if re.fullmatch(r"protection off(?: \(\d+ reboots? left\))?", normalised):
         return EncryptionState(False, protection, fields)
-    return EncryptionState(None, f"unrecognised protection status: {protection!r}", fields)
+    if normalised != "protection on":
+        return EncryptionState(None, f"unrecognised protection status: {protection!r}", fields)
+
+    conversion = fields.get("conversion_status")
+    percentage = fields.get("percentage_encrypted")
+    if conversion is None or percentage is None:
+        return EncryptionState(
+            None, "Protection On without Conversion Status and Percentage Encrypted", fields
+        )
+    # manage-bde fields are English. Do not interpret the percent from arbitrary
+    # text (NaN, infinity, signs, a different decimal locale, etc.).
+    match = re.fullmatch(r"([0-9]{1,3}(?:\.[0-9]+)?)\s*%", percentage)
+    if not match:
+        return EncryptionState(None, "invalid Percentage Encrypted in manage-bde output", fields)
+    percent = Decimal(match.group(1))
+    if not 0 <= percent <= 100:
+        return EncryptionState(None, "invalid Percentage Encrypted in manage-bde output", fields)
+    conversion = conversion.lower()
+    if conversion in {"fully encrypted", "used space only encrypted"}:
+        if percent == 100:
+            return EncryptionState(True, protection, fields)
+        return EncryptionState(None, "complete conversion contradicts Percentage Encrypted", fields)
+    if conversion in {
+        "encryption in progress",
+        "decryption in progress",
+        "encryption paused",
+        "decryption paused",
+    }:
+        return EncryptionState(False, f"BitLocker conversion is incomplete ({percentage})", fields)
+    if conversion == "fully decrypted":
+        return EncryptionState(None, "Protection On contradicts Fully Decrypted conversion", fields)
+    return EncryptionState(None, f"unrecognised conversion status: {conversion!r}", fields)
 
 
 def parse_fdesetup_status(output: str) -> EncryptionState:
@@ -312,6 +352,8 @@ def _tool_failure(result: Any, tool: str) -> str | None:
         return f"{tool} is not available on this host"
     if result.failure == "timeout":
         return f"{tool} timed out"
+    if result.failure == "decode_error":
+        return f"{tool} output could not be decoded using the host locale"
     if result.failure is not None:
         return f"{tool} could not be executed: {result.error}"
     if result.returncode != 0:

@@ -273,6 +273,7 @@ def test_windows_scan_reports_ok_when_protected(
     [
         (FakeToolResult(failure="not_found", returncode=None), "not available"),
         (FakeToolResult(failure="timeout", returncode=None), "timed out"),
+        (FakeToolResult(failure="decode_error", returncode=None), "could not be decoded"),
         (FakeToolResult(returncode=1, stderr="Access is denied."), "exited with status 1"),
     ],
 )
@@ -319,3 +320,80 @@ def test_scan_never_enables_encryption(monkeypatch: pytest.MonkeyPatch, fixture_
     flattened = [token.lower() for argv in seen for token in argv]
     assert "-on" not in flattened
     assert "enable" not in flattened
+
+
+@pytest.mark.parametrize(
+    ("protection", "conversion", "percentage", "expected"),
+    [
+        ("Protection On", "Encryption in Progress", "37.0%", False),
+        ("Protection On", "Encryption Paused", "99.9%", False),
+        ("Protection On", "Decryption in Progress", "90.0%", False),
+        ("Protection On", "Decryption Paused", "100.0%", False),
+        ("Protection On", "Used Space Only Encrypted", "100.0%", True),
+        ("Protection On", "Fully Encrypted", "100%", True),
+        ("Protection On", "Fully Encrypted", "0.0%", None),
+        ("Protection On", "Fully Encrypted", "99.9999999999999999%", None),
+        ("Protection On", "Fully Decrypted", "0.0%", None),
+        ("Protection On", "Fully Encrypted", "101%", None),
+        ("Protection On", "Fully Encrypted", "NaN%", None),
+        ("Protection On", "Fully Encrypted", "100,0%", None),
+        ("Protection On", "Unknown", "100.0%", None),
+        ("Protection On", "", "", None),
+        ("Protection On", "Fully Encrypted", "", None),
+        ("Protection On�", "Fully Encrypted", "100.0%", None),
+        ("Protection Onfoobar", "Fully Encrypted", "100.0%", None),
+        ("Protection Off", "", "", False),
+        ("Protection Off (1 reboots left)", "Fully Encrypted", "100.0%", False),
+        ("Protection Off (15 reboots left)", "Used Space Only Encrypted", "100.0%", False),
+        ("Protection Off (unknown)", "Fully Encrypted", "100.0%", None),
+        ("Protection Offline", "Fully Encrypted", "100.0%", None),
+    ],
+)
+def test_bitlocker_requires_complete_consistent_evidence(
+    protection: str, conversion: str, percentage: str, expected: bool | None
+) -> None:
+    output = f"Protection Status: {protection}\n"
+    if conversion:
+        output += f"Conversion Status: {conversion}\n"
+    if percentage:
+        output += f"Percentage Encrypted: {percentage}\n"
+    assert parse_manage_bde_status(output).encrypted is expected
+
+
+@pytest.mark.parametrize(
+    "extra",
+    [
+        "Protection Status: Protection Off",
+        "Protection Status: Protection On",
+        "Conversion Status: Fully Decrypted",
+        "Percentage Encrypted: 0%",
+    ],
+)
+def test_repeated_critical_fields_cannot_silently_override_state(fixture_text, extra: str) -> None:
+    state = parse_manage_bde_status(fixture_text("manage_bde_on.txt") + "\n" + extra)
+    assert state.encrypted is None
+    assert "repeated" in state.detail
+
+
+def test_windows_incomplete_conversion_is_warning_not_completed_encryption(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    commands: list[list[str]] = []
+
+    def fake_run(argv, timeout):
+        commands.append(list(argv))
+        return FakeToolResult(
+            stdout=(
+                "Protection Status: Protection On\n"
+                "Conversion Status: Encryption in Progress\n"
+                "Percentage Encrypted: 42.0%\n"
+            )
+        )
+
+    monkeypatch.setattr(encryption_module.platform, "system", lambda: "Windows")
+    monkeypatch.setattr(encryption_module, "run_os_tool", fake_run)
+    result = check_encryption(default_config())
+    assert commands == [["manage-bde", "-status", "C:"]]
+    assert result.status is Status.WARNING
+    assert result.data["encrypted"] is False
+    assert "incomplete" in result.data["volumes"][0]["detail"]

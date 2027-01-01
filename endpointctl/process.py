@@ -7,7 +7,9 @@ A test asserts that no other module calls :func:`subprocess.run` directly.
 
 from __future__ import annotations
 
+import locale
 import subprocess
+import sys
 from collections.abc import Sequence
 from dataclasses import dataclass
 
@@ -23,8 +25,8 @@ class ToolResult:
     """Outcome of one OS-tool invocation.
 
     ``failure`` is ``None`` when the tool ran to completion (even with a
-    non-zero ``returncode``); otherwise it is ``not_found``, ``timeout`` or
-    ``os_error``.
+    non-zero ``returncode``); otherwise it is ``not_found``, ``timeout``,
+    ``os_error`` or ``decode_error``.
     """
 
     argv: tuple[str, ...]
@@ -41,6 +43,16 @@ class ToolResult:
     @property
     def command(self) -> str:
         return " ".join(self.argv)
+
+
+def _output_encoding() -> str:
+    """Match stdlib subprocess text defaults, including Python UTF-8 mode."""
+    return "utf-8" if sys.flags.utf8_mode else locale.getencoding()
+
+
+def _decode_output(output: bytes, encoding: str) -> str:
+    """Decode strictly and retain the former text-mode newline normalization."""
+    return output.decode(encoding, errors="strict").replace("\r\n", "\n").replace("\r", "\n")
 
 
 def run_os_tool(argv: Sequence[str], timeout: float) -> ToolResult:
@@ -61,7 +73,10 @@ def run_os_tool(argv: Sequence[str], timeout: float) -> ToolResult:
         completed = subprocess.run(  # fixed argv, never shell=True
             command,
             capture_output=True,
-            text=True,
+            # Decode in the calling thread, not subprocess's Windows pipe
+            # readers: their decode exceptions can otherwise be lost and a
+            # successful exit incorrectly reported with empty output.
+            text=False,
             timeout=timeout,
             check=False,
             shell=False,
@@ -75,9 +90,18 @@ def run_os_tool(argv: Sequence[str], timeout: float) -> ToolResult:
     except OSError as exc:
         return ToolResult(command, None, "", "", "os_error", str(exc))
 
+    # Native output can use a different code page. Never substitute invalid
+    # bytes or expose partially decoded security status as successful output.
+    try:
+        encoding = _output_encoding()
+        stdout = _decode_output(completed.stdout or b"", encoding)
+        stderr = _decode_output(completed.stderr or b"", encoding)
+    except UnicodeDecodeError as exc:
+        return ToolResult(command, None, "", "", "decode_error", exc.reason)
+
     return ToolResult(
         argv=command,
         returncode=completed.returncode,
-        stdout=completed.stdout or "",
-        stderr=completed.stderr or "",
+        stdout=stdout,
+        stderr=stderr,
     )
