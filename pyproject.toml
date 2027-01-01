@@ -34,7 +34,7 @@ classifiers = [
 # versions for reproducible installs live in uv.lock.
 dependencies = [
   "psutil>=5.9.0,<8.0.0",
-  "rich>=13.7.0,<15.0.0",
+  "rich>=13.7.0,<16.0.0",
 ]
 
 [project.optional-dependencies]
