@@ -17,7 +17,29 @@ from endpointctl.scanner import SCAN_TARGETS
 ROOT = Path(__file__).resolve().parents[1]
 README = ROOT / "README.md"
 DOCS = sorted((ROOT / "docs").glob("*.md"))
-MARKDOWN_FILES = [README, ROOT / "CHANGELOG.md", ROOT / "CONTRIBUTING.md", *DOCS]
+MARKDOWN_FILES = [
+    README,
+    ROOT / "CHANGELOG.md",
+    ROOT / "CONTRIBUTING.md",
+    ROOT / "SECURITY.md",
+    *DOCS,
+]
+_ECOSYSTEM_RE = re.compile(r'package-ecosystem:\s*["\']?([a-z0-9-]+)')
+_INTERVAL_RE = re.compile(r'interval:\s*["\']?(\w+)')
+
+
+def test_readme_links_to_the_security_policy() -> None:
+    assert "[SECURITY.md](SECURITY.md)" in README.read_text(encoding="utf-8")
+
+
+def test_dependabot_config_covers_python_and_actions() -> None:
+    text = (ROOT / ".github" / "dependabot.yml").read_text(encoding="utf-8")
+    assert re.search(r"(?m)^version:\s*2\s*$", text)
+    ecosystems = set(_ECOSYSTEM_RE.findall(text))
+    assert {"uv", "github-actions"} <= ecosystems
+    intervals = _INTERVAL_RE.findall(text)
+    assert intervals
+    assert all(interval == "weekly" for interval in intervals)
 
 
 def test_readme_documents_the_remediation_gate() -> None:
